@@ -3,6 +3,8 @@ package com.anchor.habit
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -14,6 +16,7 @@ import android.view.WindowManager
  */
 object BlockOverlayManager {
 
+    private val handler = Handler(Looper.getMainLooper())
     private var overlay: View? = null
     private var overlayWm: WindowManager? = null
     private var lastBlockAt = 0L
@@ -22,16 +25,20 @@ object BlockOverlayManager {
         val now = System.currentTimeMillis()
         if (now - lastBlockAt < 3000L) return
         lastBlockAt = now
-        HomeNav.goHome(context)
-        showOverlay(context, pkg, name)
+        handler.post {
+            HomeNav.goHome(context)
+            showOverlay(context, pkg, name)
+        }
     }
 
     fun hide() {
-        val wm = overlayWm
-        val v = overlay
-        if (wm != null && v != null) runCatching { wm.removeView(v) }
-        overlay = null
-        overlayWm = null
+        handler.post {
+            val wm = overlayWm
+            val v = overlay
+            if (wm != null && v != null) runCatching { wm.removeView(v) }
+            overlay = null
+            overlayWm = null
+        }
     }
 
     private fun showOverlay(context: Context, pkg: String, name: String) {
