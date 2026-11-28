@@ -1,0 +1,205 @@
+import React, { useMemo, useState } from 'react'
+import {
+  BookOpen,
+  Calendar,
+  Check,
+  Clock,
+  Coins,
+  Gift,
+  GraduationCap,
+  ListChecks,
+  Plus,
+  Quote,
+  Repeat,
+  Settings,
+  StickyNote,
+  Sun,
+  TrendingUp,
+  Wallet,
+  Zap,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import type { Task } from '../types'
+import { QUADRANTS } from '../data'
+import { useApp } from '../store'
+import { Brand } from '../icons'
+import { TaskEditor, TaskDraft, deadlineLabel, effectiveTime, isDueToday, sortTasks, WEEKDAYS, dayStr } from './shared'
+
+const TARGET_ICONS: Record<string, LucideIcon> = {
+  study: GraduationCap,
+  todos: ListChecks,
+  diary: BookOpen,
+  quotes: Quote,
+  memos: StickyNote,
+  boredom: Zap,
+  finance: Wallet,
+  bank: Gift,
+  growth: TrendingUp,
+  settings: Settings,
+}
+
+function center(el: HTMLElement) {
+  const r = el.getBoundingClientRect()
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+}
+
+function metaText(t: Task): string {
+  if (t.type === 'periodic') {
+    const days = t.weekdays.map((w) => WEEKDAYS[w]).join('/')
+    const et = effectiveTime(t, new Date())
+    return [days, et].filter(Boolean).join(' · ')
+  }
+  return t.execTime || ''
+}
+
+export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
+  const { tasks, coins, settings, completeTask, undoTask, addTask } = useApp()
+  const [input, setInput] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [focused, setFocused] = useState(false)
+
+  const today = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
+
+  const quickAdd = () => {
+    if (!input.trim()) return
+    addTask({ title: input.trim(), type: 'single', weekdays: [], parity: 'every', execTime: '', dayTimes: {}, deadline: dayStr(new Date()), quadrant: 'q2', coins: 10 })
+    setInput('')
+  }
+
+  const addFromEditor = (d: TaskDraft) => {
+    addTask(d)
+    setEditing(false)
+  }
+
+  const iconBtn = (Icon: LucideIcon) => (
+    <span style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text)' }}>
+      <Icon size={22} strokeWidth={1.75} />
+    </span>
+  )
+
+  return (
+    <div className="page">
+      <div className="page-body no-scroll" style={{ paddingTop: 44 }}>
+        {/* brand */}
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <Brand />
+        </div>
+
+        {/* capsule input */}
+        <div
+          style={{
+            marginTop: 24,
+            display: 'flex',
+            alignItems: 'center',
+            height: 60,
+            padding: '0 8px 0 20px',
+            borderRadius: 30,
+            background: focused ? 'var(--canvas)' : 'var(--surface)',
+            border: focused ? '1px solid var(--focus-ring)' : '1px solid transparent',
+            boxShadow: focused ? '0 1px 2px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.06)' : 'none',
+          }}
+        >
+          <input
+            value={input}
+            autoFocus
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && quickAdd()}
+            placeholder="添加任务"
+            style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', fontSize: 'var(--fs-input)', color: 'var(--text)', fontWeight: 400 }}
+          />
+          <button onClick={() => setEditing((v) => !v)} aria-label="执行时间" style={{ background: 'none' }}>{iconBtn(Clock)}</button>
+          <button onClick={() => setEditing((v) => !v)} aria-label="截止日期" style={{ background: 'none' }}>{iconBtn(Calendar)}</button>
+          <button onClick={() => setEditing((v) => !v)} aria-label="周期设置" style={{ background: 'none' }}>{iconBtn(Repeat)}</button>
+        </div>
+
+        {editing && <div style={{ marginTop: 12 }}><TaskEditor onAdd={addFromEditor} onCancel={() => setEditing(false)} /></div>}
+
+        {/* quick capsules */}
+        <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          <button
+            onClick={() => onNavigate('bank')}
+            style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
+          >
+            <Coins size={18} strokeWidth={1.75} />
+            <span className="tabular" style={{ fontWeight: 600 }}>{coins}</span>
+          </button>
+          {settings.quickCapsules.map((c) => {
+            const Icon = TARGET_ICONS[c.target] ?? Plus
+            return (
+              <button
+                key={c.id}
+                onClick={() => onNavigate(c.target)}
+                style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
+              >
+                <Icon size={18} strokeWidth={1.75} />
+                <span>{c.name}</span>
+              </button>
+            )
+          })}
+        </div>
+
+        {/* today list */}
+        <h2 className="t-section" style={{ color: 'var(--text2)', marginTop: 24 }}>今日推荐</h2>
+        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {today.length === 0 ? (
+            <div className="card flex flex-col items-center gap-2 p-8" style={{ background: 'var(--surface-high)' }}>
+              <Sun size={26} strokeWidth={1.75} style={{ color: 'var(--text3)' }} />
+              <p className="t-body" style={{ color: 'var(--text2)' }}>今天没有待办，先添加一个小切片吧。</p>
+            </div>
+          ) : (
+            today.map((t) => {
+              const dl = deadlineLabel(t.deadline)
+              const meta = metaText(t)
+              return (
+                <div
+                  key={t.id}
+                  className="task-card"
+                  onClick={(e) => (t.done ? undoTask(t.id) : completeTask(t.id, center(e.currentTarget)))}
+                  role="button"
+                >
+                  <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="t-card" style={{ color: 'var(--text)', textDecoration: t.done ? 'line-through' : 'none', opacity: t.done ? 0.5 : 1 }}>
+                      {t.title}
+                    </div>
+                    <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                      {meta && <span>{meta}</span>}
+                      <Coins size={13} strokeWidth={1.75} />
+                      <span className="tabular">{t.coins}</span>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {dl.text && (
+                      <span className="t-small" style={{ background: '#FCE8E6', color: '#B3261E', borderRadius: 9999, padding: '3px 10px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        {dl.text}
+                      </span>
+                    )}
+                    <span
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: '50%',
+                        border: '1.8px solid',
+                        borderColor: t.done ? 'var(--primary)' : '#747775',
+                        background: t.done ? 'var(--primary)' : 'transparent',
+                        color: 'var(--primary-ink)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {t.done && <Check size={14} strokeWidth={2.5} />}
+                    </span>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

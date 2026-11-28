@@ -1,0 +1,63 @@
+import React, { useState } from 'react'
+import { Check, Coins, X } from 'lucide-react'
+import { QUADRANTS } from '../data'
+import { useApp } from '../store'
+import { PageShell, TaskEditor, deadlineLabel, sortTasks, WEEKDAYS } from './shared'
+import type { TaskDraft } from './shared'
+
+function center(el: HTMLElement) {
+  const r = el.getBoundingClientRect()
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+}
+
+export function TodosPage({ onBack }: { onBack: () => void }) {
+  const { tasks, completeTask, undoTask, removeTask, addTask } = useApp()
+  const [editing, setEditing] = useState(false)
+  const sorted = sortTasks(tasks)
+
+  const addFromEditor = (d: TaskDraft) => {
+    addTask(d)
+    setEditing(false)
+  }
+
+  return (
+    <PageShell
+      title="每日必办"
+      onBack={onBack}
+      actions={<button className="chip" onClick={() => setEditing((v) => !v)}>+ 新任务</button>}
+    >
+      <div className="flex flex-col gap-3 pt-2">
+        {editing && <TaskEditor onAdd={addFromEditor} onCancel={() => setEditing(false)} />}
+
+        <div className="flex flex-col gap-2">
+          {sorted.map((t) => {
+            const dl = deadlineLabel(t.deadline)
+            return (
+              <div
+                key={t.id}
+                className={`task-card ${dl.urgent && !t.done ? 'breathe-urgent' : ''}`}
+                onClick={(e) => (t.done ? undoTask(t.id) : completeTask(t.id, center(e.currentTarget)))}
+                role="button"
+              >
+                <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
+                <div className="min-w-0 flex-1">
+                  <div className="t-card" style={{ textDecoration: t.done ? 'line-through' : 'none', opacity: t.done ? 0.55 : 1 }}>{t.title}</div>
+                  <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                    <span>{t.type === 'periodic' ? `周期 · ${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}</span>
+                    <Coins size={13} strokeWidth={1.75} />
+                    <span className="tabular">{t.coins}</span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {dl.text && <span className="t-label tabular" style={{ color: dl.urgent ? '#D9604A' : 'var(--text3)', fontWeight: dl.urgent ? 700 : 500 }}>{dl.text}</span>}
+                  <span style={{ width: 26, height: 26, borderRadius: '50%', border: '2px solid', borderColor: t.done ? 'var(--primary)' : 'var(--border)', background: t.done ? 'var(--primary)' : 'transparent', color: t.done ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{t.done && <Check size={14} strokeWidth={2.5} />}</span>
+                  <button className="t-body" style={{ color: 'var(--text3)' }} onClick={(e) => { e.stopPropagation(); removeTask(t.id) }}><X size={16} strokeWidth={1.75} /></button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </PageShell>
+  )
+}

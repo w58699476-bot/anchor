@@ -1,0 +1,110 @@
+export type TrackId = 'english' | 'professional' | 'finance'
+export type ViewMode = 'arc' | 'capsule'
+
+export interface Track {
+  id: TrackId
+  name: string
+  subtitle: string
+  color: string
+  glow: string
+  defaultView: ViewMode
+  progress: number
+  stage: number
+  daysToTipping: number
+  streak: number
+  checkedDays: number
+  investLevel: number
+  lastStudiedAt?: number
+}
+
+export type TaskType = 'single' | 'periodic'
+export type WeekParity = 'every' | 'odd' | 'even'
+export type Quadrant = 'q1' | 'q2' | 'q3' | 'q4'
+
+export interface Task {
+  id: string
+  title: string
+  type: TaskType
+  weekdays: number[] // 0=Sun .. 6=Sat
+  parity: WeekParity
+  execTime: string // "HH:mm" 统一默认执行时间
+  dayTimes: Record<number, string> // 逐日时间表 {星期: "HH:mm"}，缺省继承 execTime
+  deadline: string // "YYYY-MM-DD" 截止日期（空 = 无）
+  quadrant: Quadrant
+  coins: number // 完成奖励金币
+  done: boolean
+  doneDays: number
+  lastDoneAt?: number
+  createdAt: number
+}
+
+export type ThemeId = 'system' | 'light' | 'dark' | 'eye' | 'custom'
+
+export interface QuickCapsule {
+  id: string
+  name: string
+  target: string
+}
+
+export interface Settings {
+  theme: ThemeId
+  hue: number // 自定义主题色相 0-360
+  glassOpacity: number
+  fontScale: number
+  wallpaper: string
+  deepseekKey: string
+  quickCapsules: QuickCapsule[]
+}
+
+export interface DockItem {
+  id: string
+  name: string
+  url: string
+  glyph: string
+}
+
+export interface Quote {
+  text: string
+  source: string
+}
+
+export interface Memo {
+  id: string
+  text: string
+  at: number
+}
+
+export interface DiaryEntry {
+  id: string
+  text: string
+  mood: string
+  at: number
+}
+
+export interface WishItem {
+  id: string
+  name: string
+  cost: number
+  redeemed: boolean
+}
+
+export interface BoredomAction {
+  id: string
+  label: string
+  minutes: number
+  track: TrackId
+}
+
+export interface FireEvent {
+  id: string
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+  color: string
+}
+
+export interface Encouragement {
+  id: string
+  text: string
+  source: string
+  kind: 'quote' | 'ai' | 'echo'
+}

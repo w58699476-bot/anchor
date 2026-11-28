@@ -1,0 +1,257 @@
+import React, { useState } from 'react'
+import type { Quadrant, Task, WeekParity } from '../types'
+import { ArrowLeft, Coins } from 'lucide-react'
+import { QUADRANTS, QUADRANT_ORDER } from '../data'
+
+export function PageShell({
+  title,
+  onBack,
+  children,
+  actions,
+}: {
+  title: string
+  onBack?: () => void
+  children: React.ReactNode
+  actions?: React.ReactNode
+}) {
+  const hasHeader = !!title || !!onBack || !!actions
+  return (
+    <div className="page">
+      {hasHeader && (
+        <header className="page-header">
+          {onBack && (
+            <button className="back-btn" onClick={onBack} aria-label="返回">
+              <ArrowLeft size={20} strokeWidth={1.75} />
+            </button>
+          )}
+          {title && <h1 className="page-title">{title}</h1>}
+          {actions}
+        </header>
+      )}
+      <div className="page-body no-scroll">{children}</div>
+    </div>
+  )
+}
+
+/* ---------------- Date / weekday helpers ---------------- */
+export const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
+
+export function dayStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function weekOfYear(d: Date): number {
+  const start = new Date(d.getFullYear(), 0, 1)
+  return Math.floor((d.getTime() - start.getTime()) / 86400000 / 7)
+}
+
+export function isDueToday(t: Task, now: Date): boolean {
+  if (t.done) return false
+  if (t.type === 'periodic') {
+    if (!t.weekdays.includes(now.getDay())) return false
+    if (t.parity === 'odd') return weekOfYear(now) % 2 === 1
+    if (t.parity === 'even') return weekOfYear(now) % 2 === 0
+    return true
+  }
+  if (!t.deadline) return false
+  const d = new Date(t.deadline + 'T00:00:00').getTime()
+  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime()
+  return d <= endOfToday
+}
+
+export function deadlineLabel(deadline: string): { text: string; urgent: boolean } {
+  if (!deadline) return { text: '', urgent: false }
+  const now = new Date()
+  now.setHours(0, 0, 0, 0)
+  const d = new Date(deadline + 'T00:00:00')
+  const diff = Math.round((d.getTime() - now.getTime()) / 86400000)
+  if (diff < 0) return { text: `逾期 ${-diff} 天`, urgent: true }
+  if (diff === 0) return { text: '今日截止', urgent: true }
+  if (diff === 1) return { text: '剩 1 天', urgent: true }
+  if (diff === 2) return { text: '剩 2 天', urgent: true }
+  return { text: `剩 ${diff} 天`, urgent: false }
+}
+
+export function effectiveTime(t: Task, date: Date): string {
+  if (t.type === 'periodic') return t.dayTimes?.[date.getDay()] ?? t.execTime ?? ''
+  return t.execTime ?? ''
+}
+
+export function sortTasks(tasks: Task[], date: Date = new Date()): Task[] {
+  const qScore: Record<Quadrant, number> = { q1: 0, q2: 1, q3: 2, q4: 3 }
+  return [...tasks].sort((a, b) => {
+    if (qScore[a.quadrant] !== qScore[b.quadrant]) return qScore[a.quadrant] - qScore[b.quadrant]
+    if (a.deadline !== b.deadline) return (a.deadline || '9999') < (b.deadline || '9999') ? -1 : 1
+    const ta = effectiveTime(a, date)
+    const tb = effectiveTime(b, date)
+    if (ta !== tb) return ta < tb ? -1 : 1
+    return a.createdAt - b.createdAt
+  })
+}
+
+/* ---------------- Task editor ---------------- */
+export type TaskDraft = Omit<Task, 'id' | 'done' | 'doneDays' | 'lastDoneAt' | 'createdAt'>
+
+const EMPTY_DRAFT: TaskDraft = {
+  title: '',
+  type: 'single',
+  weekdays: [],
+  parity: 'every',
+  execTime: '',
+  dayTimes: {},
+  deadline: '',
+  quadrant: 'q2',
+  coins: 10,
+}
+
+export function TaskEditor({ onAdd, onCancel }: { onAdd: (d: TaskDraft) => void; onCancel: () => void }) {
+  const [d, setD] = useState<TaskDraft>(EMPTY_DRAFT)
+  const [coins, setCoins] = useState('10')
+
+  const toggleWeekday = (w: number) =>
+    setD((prev) => {
+      const on = prev.weekdays.includes(w)
+      const weekdays = on ? prev.weekdays.filter((x) => x !== w) : [...prev.weekdays, w]
+      const dayTimes = { ...prev.dayTimes }
+      if (on) delete dayTimes[w]
+      return { ...prev, weekdays, dayTimes }
+    })
+
+  const setDayTime = (day: number, val: string) =>
+    setD((prev) => {
+      const dayTimes = { ...prev.dayTimes }
+      if (!val || val === prev.execTime) delete dayTimes[day]
+      else dayTimes[day] = val
+      return { ...prev, dayTimes }
+    })
+
+  const save = () => {
+    if (!d.title.trim()) return
+    onAdd({ ...d, title: d.title.trim(), coins: Math.max(0, Number(coins) || 0) })
+    setD(EMPTY_DRAFT)
+    setCoins('10')
+  }
+
+  return (
+    <div className="card rise-in flex flex-col gap-4 p-5">
+      <input
+        value={d.title}
+        onChange={(e) => setD((p) => ({ ...p, title: e.target.value }))}
+        placeholder="任务标题"
+        className="capsule-input"
+        autoFocus
+      />
+
+      {/* type */}
+      <div className="flex items-center gap-2">
+        {(['single', 'periodic'] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setD((p) => ({ ...p, type: t }))}
+            className="chip"
+            style={d.type === t ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}
+          >
+            {t === 'single' ? '单次任务' : '周期任务'}
+          </button>
+        ))}
+      </div>
+
+      {/* periodic options */}
+      {d.type === 'periodic' && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {WEEKDAYS.map((w, i) => (
+              <button
+                key={i}
+                onClick={() => toggleWeekday(i)}
+                className="chip"
+                style={d.weekdays.includes(i) ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}
+              >
+                周{w}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {(['every', 'odd', 'even'] as WeekParity[]).map((p) => (
+              <button
+                key={p}
+                onClick={() => setD((prev) => ({ ...prev, parity: p }))}
+                className="chip"
+                style={d.parity === p ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}
+              >
+                {p === 'every' ? '每周' : p === 'odd' ? '仅单周' : '仅双周'}
+              </button>
+            ))}
+          </div>
+          {d.weekdays.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <span className="t-label" style={{ color: 'var(--text3)' }}>逐日执行时间（点击微调）</span>
+              {d.weekdays.map((day) => (
+                <div key={day} className="flex items-center gap-2">
+                  <span className="t-label" style={{ width: 36 }}>周{WEEKDAYS[day]}</span>
+                  <input
+                    type="time"
+                    value={d.dayTimes?.[day] ?? d.execTime}
+                    onChange={(e) => setDayTime(day, e.target.value)}
+                    className="chip"
+                    style={{ color: 'var(--text)' }}
+                  />
+                  {d.dayTimes?.[day] && d.dayTimes[day] !== d.execTime && (
+                    <button className="chip" onClick={() => setDayTime(day, d.execTime)}>继承统一时间</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* time + deadline */}
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2">
+          <span className="t-label" style={{ color: 'var(--text2)' }}>执行时间</span>
+          <input type="time" value={d.execTime} onChange={(e) => setD((p) => ({ ...p, execTime: e.target.value }))} className="chip" style={{ color: 'var(--text)' }} />
+        </label>
+        <label className="flex items-center gap-2">
+          <span className="t-label" style={{ color: 'var(--text2)' }}>截止日期</span>
+          <input type="date" value={d.deadline} onChange={(e) => setD((p) => ({ ...p, deadline: e.target.value }))} className="chip" style={{ color: 'var(--text)' }} />
+        </label>
+      </div>
+
+      {/* quadrant */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {QUADRANT_ORDER.map((q) => (
+          <button
+            key={q}
+            onClick={() => setD((p) => ({ ...p, quadrant: q }))}
+            className="chip flex items-center gap-2"
+            style={d.quadrant === q ? { outline: `2px solid ${QUADRANTS[q].color}` } : undefined}
+          >
+            <span style={{ width: 10, height: 10, borderRadius: 3, background: QUADRANTS[q].color, display: 'inline-block' }} />
+            {QUADRANTS[q].label}
+          </button>
+        ))}
+      </div>
+
+      {/* coins */}
+      <div className="flex items-center gap-2">
+        <span className="t-label" style={{ color: 'var(--text2)' }}>完成奖励</span>
+        <input
+          value={coins}
+          onChange={(e) => setCoins(e.target.value.replace(/\D/g, ''))}
+          inputMode="numeric"
+          className="chip"
+          style={{ width: 80, color: 'var(--text)' }}
+        />
+        <Coins size={16} strokeWidth={1.75} style={{ color: 'var(--text2)' }} />
+      </div>
+
+      <div className="flex justify-end gap-2">
+        <button className="chip" onClick={onCancel}>取消</button>
+        <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={save}>
+          保存任务
+        </button>
+      </div>
+    </div>
+  )
+}

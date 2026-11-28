@@ -1,0 +1,566 @@
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import type {
+  DiaryEntry,
+  DockItem,
+  Encouragement,
+  FireEvent,
+  Memo,
+  Quote,
+  Settings,
+  Task,
+  Track,
+  TrackId,
+  WishItem,
+} from './types'
+import {
+  BOREDOM_ACTIONS,
+  DEFAULT_SETTINGS,
+  DEFAULT_STUDY_APPS,
+  DEFAULT_TRACKS,
+  QUOTE_LIBRARY,
+  VALLEY_STORIES,
+  WISH_PRESETS,
+} from './data'
+
+const STORAGE_KEY = 'anchor.state.v1'
+
+export function uid(): string {
+  return Math.random().toString(36).slice(2, 10)
+}
+
+function dayStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+function daysFromNow(n: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + n)
+  return dayStr(d)
+}
+
+// 向下兼容：旧版 weekdays 数组数据没有 dayTimes，迁移时补齐
+function migrateTask(t: Task): Task {
+  return {
+    ...t,
+    weekdays: Array.isArray(t.weekdays) ? t.weekdays : [],
+    dayTimes: t.dayTimes && typeof t.dayTimes === 'object' ? t.dayTimes : {},
+    execTime: typeof t.execTime === 'string' ? t.execTime : '',
+    deadline: typeof t.deadline === 'string' ? t.deadline : '',
+  }
+}
+
+// 自定义主题色：根据色相计算安全的 ink（保证浅色模式下高对比度）
+function inkForHue(hue: number): string {
+  const s = 0.75
+  const l = 0.48
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const h = (((hue % 360) + 360) % 360) / 60
+  const x = c * (1 - Math.abs((h % 2) - 1))
+  let r = 0
+  let g = 0
+  let b = 0
+  if (h < 1) {
+    r = c
+    g = x
+  } else if (h < 2) {
+    r = x
+    g = c
+  } else if (h < 3) {
+    g = c
+    b = x
+  } else if (h < 4) {
+    g = x
+    b = c
+  } else if (h < 5) {
+    r = x
+    b = c
+  } else {
+    r = c
+    b = x
+  }
+  const m = l - c / 2
+  const lin = (val: number) => (val <= 0.03928 ? val / 12.92 : Math.pow((val + 0.055) / 1.055, 2.4))
+  const lum = 0.2126 * lin(r + m) + 0.7152 * lin(g + m) + 0.0722 * lin(b + m)
+  return lum > 0.2 ? '#1F1F1F' : '#FFFFFF'
+}
+
+interface PersistedState {
+  settings: Settings
+  tasks: Task[]
+  coins: number
+  tracks: Record<TrackId, Track>
+  memos: Memo[]
+  diary: DiaryEntry[]
+  wishes: WishItem[]
+  savedQuotes: Quote[]
+  studyApps: DockItem[]
+  customSubjects: { id: string; name: string }[]
+  focusMinutes: number
+}
+
+function seedTasks(): Task[] {
+  const now = Date.now()
+  return [
+    { id: uid(), title: '背 20 个单词', type: 'periodic', weekdays: [1, 2, 3, 4, 5], parity: 'every', execTime: '08:00', dayTimes: {}, deadline: '', quadrant: 'q2', coins: 10, done: false, doneDays: 0, createdAt: now },
+    { id: uid(), title: '精听一篇播客', type: 'periodic', weekdays: [1, 3, 5], parity: 'every', execTime: '20:00', dayTimes: {}, deadline: '', quadrant: 'q2', coins: 15, done: false, doneDays: 0, createdAt: now },
+    { id: uid(), title: '整理本周学习笔记', type: 'single', weekdays: [], parity: 'every', execTime: '18:00', dayTimes: {}, deadline: daysFromNow(2), quadrant: 'q1', coins: 20, done: false, doneDays: 0, createdAt: now },
+    { id: uid(), title: '存下 50 元', type: 'single', weekdays: [], parity: 'every', execTime: '21:00', dayTimes: {}, deadline: dayStr(new Date()), quadrant: 'q3', coins: 10, done: false, doneDays: 0, createdAt: now },
+  ]
+}
+
+function defaultPersisted(): PersistedState {
+  return {
+    settings: { ...DEFAULT_SETTINGS },
+    tasks: seedTasks(),
+    coins: 0,
+    tracks: JSON.parse(JSON.stringify(DEFAULT_TRACKS)),
+    memos: [{ id: uid(), text: '从今天开始，把目标拆成最小切片。', at: Date.now() }],
+    diary: [
+      { id: uid(), text: '复利最难的不是开始，而是第 20 天到第 50 天之间那段看不见回报的日子。', mood: '低谷蓄力', at: Date.now() },
+    ],
+    wishes: WISH_PRESETS.map((w) => ({ ...w })),
+    savedQuotes: [QUOTE_LIBRARY[0]],
+    studyApps: JSON.parse(JSON.stringify(DEFAULT_STUDY_APPS)),
+    customSubjects: [],
+    focusMinutes: 0,
+  }
+}
+
+function load(): PersistedState {
+  const base = defaultPersisted()
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return base
+    const parsed = JSON.parse(raw) as Partial<PersistedState>
+    return {
+      settings: { ...base.settings, ...(parsed.settings ?? {}) },
+      tasks: parsed.tasks ? parsed.tasks.map(migrateTask) : base.tasks,
+      coins: parsed.coins ?? base.coins,
+      tracks: { ...base.tracks, ...(parsed.tracks ?? {}) },
+      memos: parsed.memos ?? base.memos,
+      diary: parsed.diary ?? base.diary,
+      wishes: parsed.wishes ?? base.wishes,
+      savedQuotes: parsed.savedQuotes ?? base.savedQuotes,
+      studyApps: parsed.studyApps ?? base.studyApps,
+      customSubjects: parsed.customSubjects ?? base.customSubjects,
+      focusMinutes: parsed.focusMinutes ?? base.focusMinutes,
+    }
+  } catch {
+    return base
+  }
+}
+
+interface AppContextValue {
+  settings: Settings
+  tasks: Task[]
+  coins: number
+  tracks: Record<TrackId, Track>
+  memos: Memo[]
+  diary: DiaryEntry[]
+  wishes: WishItem[]
+  savedQuotes: Quote[]
+  studyApps: DockItem[]
+  customSubjects: { id: string; name: string }[]
+  focusMinutes: number
+  fires: FireEvent[]
+  encouragement: Encouragement | null
+
+  updateSettings: (patch: Partial<Settings>) => void
+  addTask: (data: Omit<Task, 'id' | 'done' | 'doneDays' | 'lastDoneAt' | 'createdAt'>) => void
+  updateTask: (id: string, patch: Partial<Task>) => void
+  completeTask: (id: string, from: { x: number; y: number }) => void
+  undoTask: (id: string) => void
+  removeTask: (id: string) => void
+
+  addStudyApp: (app: DockItem) => void
+  removeStudyApp: (id: string) => void
+  moveStudyApp: (id: string, dir: number) => void
+  addCustomSubject: (name: string) => void
+  removeCustomSubject: (id: string) => void
+
+  checkIn: (trackId: TrackId) => void
+  setInvestLevel: (trackId: TrackId, level: number) => void
+  markStudied: (trackId: TrackId) => void
+  absorbStudy: (trackId: TrackId, minutes: number) => void
+  deposit: (trackId: TrackId, amount: number, from: { x: number; y: number }) => void
+  saveHarvest: (subject: string, note: string) => void
+
+  addMemo: (text: string) => void
+  removeMemo: (id: string) => void
+  addDiary: (text: string, mood: string) => void
+  removeDiary: (id: string) => void
+  saveQuote: (q: Quote) => void
+  removeQuote: (i: number) => void
+  completeBoredom: (actionId: string, from: { x: number; y: number }) => void
+  addWish: (name: string, cost: number) => void
+  redeemWish: (id: string) => void
+
+  pushFire: (f: Omit<FireEvent, 'id'>) => void
+  removeFire: (id: string) => void
+  showEncouragement: (e: Omit<Encouragement, 'id'>) => void
+  clearEncouragement: () => void
+  randomQuote: () => Quote
+  randomValley: () => Quote
+  fillDemo: () => void
+  resetAll: () => void
+  exportJSON: () => void
+  importJSON: (file: File) => void
+}
+
+const AppContext = createContext<AppContextValue | null>(null)
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<PersistedState>(() => load())
+  const [fires, setFires] = useState<FireEvent[]>([])
+  const [encouragement, setEncouragement] = useState<Encouragement | null>(null)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    } catch {
+      /* ignore */
+    }
+  }, [state])
+
+  useEffect(() => {
+    const root = document.documentElement
+    let resolved = state.settings.theme
+    if (resolved === 'system') {
+      resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    }
+    root.setAttribute('data-theme', resolved)
+    root.style.fontSize = `${state.settings.fontScale * 16}px`
+    const v = state.settings.glassOpacity
+    root.style.setProperty('--glass-alpha', (1 - v * 0.55).toFixed(3))
+    root.style.setProperty('--glass-blur', `${6 + v * 30}px`)
+
+    root.style.removeProperty('--primary')
+    root.style.removeProperty('--primary-ink')
+    root.style.removeProperty('--ring-glow')
+    if (state.settings.theme === 'custom') {
+      const hue = state.settings.hue
+      root.style.setProperty('--primary', `hsl(${hue}, 75%, 48%)`)
+      root.style.setProperty('--primary-ink', inkForHue(hue))
+      root.style.setProperty('--ring-glow', `hsla(${hue}, 75%, 48%, 0.4)`)
+    }
+  }, [state.settings.theme, state.settings.fontScale, state.settings.glassOpacity, state.settings.hue])
+
+  const updateSettings = (patch: Partial<Settings>) =>
+    setState((s) => ({ ...s, settings: { ...s.settings, ...patch } }))
+
+  const addTask = (data: Omit<Task, 'id' | 'done' | 'doneDays' | 'lastDoneAt' | 'createdAt'>) =>
+    setState((s) => ({
+      ...s,
+      tasks: [{ ...data, id: uid(), done: false, doneDays: 0, createdAt: Date.now() }, ...s.tasks],
+    }))
+
+  const updateTask = (id: string, patch: Partial<Task>) =>
+    setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))
+
+  const removeTask = (id: string) =>
+    setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) }))
+
+  const completeTask = (id: string, from: { x: number; y: number }) => {
+    const t = state.tasks.find((x) => x.id === id)
+    if (!t || t.done) return
+    setState((s) => ({
+      ...s,
+      tasks: s.tasks.map((x) => (x.id === id ? { ...x, done: true, doneDays: x.doneDays + 1, lastDoneAt: Date.now() } : x)),
+      coins: s.coins + t.coins,
+    }))
+    pushFire({ from, to: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, color: '#F9AB00' })
+    showEncouragement({ text: `+${t.coins} 金币 · ${t.title}`, source: '任务完成', kind: 'quote' })
+  }
+
+  const undoTask = (id: string) => {
+    const t = state.tasks.find((x) => x.id === id)
+    if (!t || !t.done) return
+    setState((s) => ({
+      ...s,
+      tasks: s.tasks.map((x) => (x.id === id ? { ...x, done: false } : x)),
+      coins: Math.max(0, s.coins - t.coins),
+    }))
+  }
+
+  const addStudyApp = (app: DockItem) =>
+    setState((s) => {
+      if (s.studyApps.some((a) => a.url === app.url)) return s
+      return { ...s, studyApps: [...s.studyApps, app] }
+    })
+
+  const removeStudyApp = (id: string) =>
+    setState((s) => ({ ...s, studyApps: s.studyApps.filter((a) => a.id !== id) }))
+
+  const moveStudyApp = (id: string, dir: number) =>
+    setState((s) => {
+      const arr = [...s.studyApps]
+      const i = arr.findIndex((a) => a.id === id)
+      const j = i + dir
+      if (i < 0 || j < 0 || j >= arr.length) return s
+      const [x] = arr.splice(i, 1)
+      arr.splice(j, 0, x)
+      return { ...s, studyApps: arr }
+    })
+
+  const addCustomSubject = (name: string) => {
+    if (!name.trim()) return
+    setState((s) => ({ ...s, customSubjects: [...s.customSubjects, { id: uid(), name: name.trim() }] }))
+  }
+
+  const removeCustomSubject = (id: string) =>
+    setState((s) => ({ ...s, customSubjects: s.customSubjects.filter((c) => c.id !== id) }))
+
+  const checkIn = (trackId: TrackId) => {
+    setState((s) => {
+      const t = s.tracks[trackId]
+      const increment = t.investLevel * 1.2
+      const progress = Math.min(100, t.progress + increment)
+      return {
+        ...s,
+        tracks: {
+          ...s.tracks,
+          [trackId]: {
+            ...t,
+            progress,
+            daysToTipping: Math.max(0, Math.round((100 - progress) / (t.investLevel * 1.2))),
+            stage: t.stage + 1,
+            streak: t.streak + 1,
+            checkedDays: Math.min(90, t.checkedDays + 1),
+            lastStudiedAt: Date.now(),
+          },
+        },
+      }
+    })
+    const pool = [...QUOTE_LIBRARY, ...VALLEY_STORIES]
+    const q = pool[Math.floor(Math.random() * pool.length)]
+    showEncouragement({ text: q.text, source: q.source, kind: 'quote' })
+  }
+
+  const setInvestLevel = (trackId: TrackId, level: number) =>
+    setState((s) => ({ ...s, tracks: { ...s.tracks, [trackId]: { ...s.tracks[trackId], investLevel: level } } }))
+
+  const markStudied = (trackId: TrackId) =>
+    setState((s) => ({ ...s, tracks: { ...s.tracks, [trackId]: { ...s.tracks[trackId], lastStudiedAt: Date.now() } } }))
+
+  const absorbStudy = (trackId: TrackId, minutes: number) => {
+    const m = Math.max(0, Math.round(minutes))
+    if (m < 1) {
+      markStudied(trackId)
+      return
+    }
+    setState((s) => {
+      const t = s.tracks[trackId]
+      const boost = Math.min(100, t.progress + m / 10)
+      return {
+        ...s,
+        focusMinutes: s.focusMinutes + m,
+        tracks: {
+          ...s.tracks,
+          [trackId]: {
+            ...t,
+            progress: boost,
+            stage: t.stage + 1,
+            checkedDays: Math.min(90, t.checkedDays + 1),
+            daysToTipping: Math.max(0, Math.round((100 - boost) / (t.investLevel * 1.2))),
+            lastStudiedAt: Date.now(),
+          },
+        },
+      }
+    })
+    showEncouragement({ text: `已吸收 ${m} 分钟专注，火苗汇入复利曲线。`, source: '深度专注', kind: 'quote' })
+  }
+
+  const deposit = (trackId: TrackId, amount: number, from: { x: number; y: number }) => {
+    const a = Math.max(1, Math.round(amount))
+    setState((s) => {
+      const t = s.tracks[trackId]
+      const progress = Math.min(100, t.progress + a * 0.5)
+      return {
+        ...s,
+        coins: s.coins + Math.round(a * 0.2),
+        tracks: {
+          ...s.tracks,
+          [trackId]: {
+            ...t,
+            progress,
+            stage: t.stage + 1,
+            checkedDays: Math.min(90, t.checkedDays + 1),
+            daysToTipping: Math.max(0, Math.round((100 - progress) / (t.investLevel * 1.2))),
+            lastStudiedAt: Date.now(),
+          },
+        },
+      }
+    })
+    showEncouragement({ text: `已存下 ¥${a}，能量液面正在上升。`, source: '理财 · 储蓄', kind: 'quote' })
+  }
+
+  const saveHarvest = (subject: string, note: string) => {
+    if (!note.trim()) return
+    const text = note.trim()
+    setState((s) => ({
+      ...s,
+      memos: [{ id: uid(), text: `【${subject}】${text}`, at: Date.now() }, ...s.memos],
+      diary: [{ id: uid(), text, mood: subject, at: Date.now() }, ...s.diary],
+    }))
+    showEncouragement({ text: '收获已沉淀进速记。', source: '知识留存', kind: 'echo' })
+  }
+
+  const addMemo = (text: string) => {
+    if (!text.trim()) return
+    setState((s) => ({ ...s, memos: [{ id: uid(), text: text.trim(), at: Date.now() }, ...s.memos] }))
+  }
+  const removeMemo = (id: string) => setState((s) => ({ ...s, memos: s.memos.filter((m) => m.id !== id) }))
+
+  const addDiary = (text: string, mood: string) => {
+    if (!text.trim()) return
+    setState((s) => ({ ...s, diary: [{ id: uid(), text: text.trim(), mood, at: Date.now() }, ...s.diary] }))
+  }
+  const removeDiary = (id: string) => setState((s) => ({ ...s, diary: s.diary.filter((d) => d.id !== id) }))
+
+  const saveQuote = (q: Quote) =>
+    setState((s) => (s.savedQuotes.some((x) => x.text === q.text) ? s : { ...s, savedQuotes: [q, ...s.savedQuotes] }))
+
+  const removeQuote = (i: number) => setState((s) => ({ ...s, savedQuotes: s.savedQuotes.filter((_, idx) => idx !== i) }))
+
+  const completeBoredom = (actionId: string, from: { x: number; y: number }) => {
+    const action = BOREDOM_ACTIONS.find((a) => a.id === actionId)
+    if (!action) return
+    setState((s) => ({
+      ...s,
+      coins: s.coins + 5,
+      tracks: {
+        ...s.tracks,
+        [action.track]: {
+          ...s.tracks[action.track],
+          progress: Math.min(100, s.tracks[action.track].progress + 1.5),
+          stage: s.tracks[action.track].stage + 1,
+          checkedDays: Math.min(90, s.tracks[action.track].checkedDays + 1),
+          lastStudiedAt: Date.now(),
+        },
+      },
+    }))
+    pushFire({ from, to: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, color: DEFAULT_TRACKS[action.track].color })
+    showEncouragement({ text: `「${action.label}」完成，+5 金币，火苗已汇入复利曲线。`, source: '无聊急救', kind: 'quote' })
+  }
+
+  const addWish = (name: string, cost: number) => {
+    if (!name.trim()) return
+    setState((s) => ({ ...s, wishes: [...s.wishes, { id: uid(), name: name.trim(), cost, redeemed: false }] }))
+  }
+  const redeemWish = (id: string) =>
+    setState((s) => {
+      const w = s.wishes.find((x) => x.id === id)
+      if (!w || w.redeemed || s.coins < w.cost) return s
+      return { ...s, coins: s.coins - w.cost, wishes: s.wishes.map((x) => (x.id === id ? { ...x, redeemed: true } : x)) }
+    })
+
+  const pushFire = useCallback((f: Omit<FireEvent, 'id'>) => {
+    const id = uid()
+    setFires((fs) => [...fs, { ...f, id }])
+    window.setTimeout(() => setFires((fs) => fs.filter((x) => x.id !== id)), 1600)
+  }, [])
+
+  const removeFire = useCallback((id: string) => setFires((fs) => fs.filter((x) => x.id !== id)), [])
+
+  const showEncouragement = useCallback((e: Omit<Encouragement, 'id'>) => setEncouragement({ ...e, id: uid() }), [])
+
+  const clearEncouragement = useCallback(() => setEncouragement(null), [])
+
+  const randomQuote = useCallback(() => QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)], [])
+  const randomValley = useCallback(() => VALLEY_STORIES[Math.floor(Math.random() * VALLEY_STORIES.length)], [])
+
+  const fillDemo = () =>
+    setState((s) => ({
+      ...s,
+      coins: s.coins + 120,
+      tracks: {
+        english: { ...s.tracks.english, progress: 46, stage: 28, checkedDays: 28, streak: 6, daysToTipping: 34, lastStudiedAt: Date.now() - 3600000 },
+        professional: { ...s.tracks.professional, progress: 31, stage: 19, checkedDays: 19, streak: 4, daysToTipping: 51, lastStudiedAt: Date.now() - 3 * 86400000 },
+        finance: { ...s.tracks.finance, progress: 22, stage: 9, checkedDays: 9, streak: 3, daysToTipping: 62 },
+      },
+    }))
+
+  const resetAll = () => {
+    localStorage.removeItem(STORAGE_KEY)
+    setState(defaultPersisted())
+    setEncouragement(null)
+    setFires([])
+  }
+
+  const exportJSON = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `anchor-backup-${dayStr(new Date())}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const importJSON = (file: File) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result)) as Partial<PersistedState>
+        setState((cur) => ({
+          ...cur,
+          ...parsed,
+          settings: { ...cur.settings, ...(parsed.settings ?? {}) },
+          tracks: { ...cur.tracks, ...(parsed.tracks ?? {}) },
+        }))
+      } catch {
+        /* ignore */
+      }
+    }
+    reader.readAsText(file)
+  }
+
+  const value: AppContextValue = {
+    ...state,
+    fires,
+    encouragement,
+    updateSettings,
+    addTask,
+    updateTask,
+    completeTask,
+    undoTask,
+    removeTask,
+    addStudyApp,
+    removeStudyApp,
+    moveStudyApp,
+    addCustomSubject,
+    removeCustomSubject,
+    checkIn,
+    setInvestLevel,
+    markStudied,
+    absorbStudy,
+    deposit,
+    saveHarvest,
+    addMemo,
+    removeMemo,
+    addDiary,
+    removeDiary,
+    addWish,
+    redeemWish,
+    saveQuote,
+    removeQuote,
+    completeBoredom,
+    pushFire,
+    removeFire,
+    showEncouragement,
+    clearEncouragement,
+    randomQuote,
+    randomValley,
+    fillDemo,
+    resetAll,
+    exportJSON,
+    importJSON,
+  }
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext)
+  if (!ctx) throw new Error('useApp must be used within AppProvider')
+  return ctx
+}
