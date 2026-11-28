@@ -11,14 +11,17 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 /**
  * 双层拦截共用的全屏 M3 浅色界面内容。
- * 同时用于 WindowManager 悬浮遮罩与 BlockActivity。
+ * 同时用于 WindowManager 悬浮遮罩与 BlockActivity；
+ * 提供「返回桌面」以及可选的「透支明日 15 分钟」「花金币续时」快捷按钮。
  */
 class BlockScreenView(
     context: Context,
     appName: String,
+    pkg: String,
     icon: Drawable?,
     quote: String,
     onReturnHome: () -> Unit,
@@ -68,7 +71,7 @@ class BlockScreenView(
 
         addView(space(dp(36)))
 
-        // 唯一出口：返回桌面
+        // 主出口：返回桌面
         val home = TextView(context).apply {
             text = "返回桌面"
             textSize = 14f
@@ -82,6 +85,33 @@ class BlockScreenView(
             setOnClickListener { onReturnHome() }
         }
         addView(home)
+
+        // 次要按钮：正在对局中，透支明日 15 分钟（每款应用每天限用 1 次）
+        if (RulesStore.canBorrowToday(context, pkg)) {
+            addView(space(dp(12)))
+            addView(
+                secondaryButton("正在对局中，打完这局（透支明日 15 分钟）", 0xFFF1F3F4.toInt(), 0xFF1F1F1F.toInt()) {
+                    RulesStore.borrow15Min(context, pkg)
+                    BlockOverlayManager.hide()
+                    BlockActivity.instance?.finish()
+                    Toast.makeText(context, "已透支明日 15 分钟，请打完本局后及时退出", Toast.LENGTH_LONG).show()
+                },
+            )
+        }
+
+        // 次要按钮：花 30 金币续时 15 分钟
+        if (RulesStore.getCoins(context) >= 30) {
+            addView(space(dp(12)))
+            addView(
+                secondaryButton("花 30 金币续时 15 分钟（当前 ${RulesStore.getCoins(context)} 金币）", 0xFFD3E3FD.toInt(), 0xFF0B57D0.toInt()) {
+                    if (RulesStore.grantPaidExtension(context, pkg, 15, 30)) {
+                        BlockOverlayManager.hide()
+                        BlockActivity.instance?.finish()
+                        Toast.makeText(context, "已消耗 30 金币，延长 15 分钟", Toast.LENGTH_LONG).show()
+                    }
+                },
+            )
+        }
 
         // 拦截返回键
         setOnKeyListener { _, keyCode, event ->
@@ -102,5 +132,19 @@ class BlockScreenView(
             setTextColor(color)
             gravity = Gravity.CENTER
             typeface = Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else style)
+        }
+
+    private fun secondaryButton(label: String, bg: Int, fg: Int, onClick: () -> Unit): TextView =
+        TextView(context).apply {
+            text = label
+            textSize = 13f
+            setTextColor(fg)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(bg)
+                cornerRadius = dp(24).toFloat()
+            }
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(46))
+            setOnClickListener { onClick() }
         }
 }

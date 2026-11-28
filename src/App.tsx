@@ -2,7 +2,7 @@ import React, { Component, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CalendarDays, Menu, PenLine, Settings, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useApp, SUPPORTED_BLOCK_APPS } from './store'
-import { isNative, startMonitoring, syncBlockingRules } from './nativeMonitor'
+import { isNative, startMonitoring, syncBlockingRules, consumePendingAdjustments } from './nativeMonitor'
 import type { BlockingRule } from './nativeMonitor'
 import { QUOTE_LIBRARY } from './data'
 import { HomePage } from './pages/HomePage'
@@ -60,7 +60,7 @@ class OverlayErrorBoundary extends Component<{ onExit: () => void; children: Rea
 }
 
 export default function App() {
-  const { settings, monitoredApps, blockFlags, setNativeStatus } = useApp()
+  const { settings, monitoredApps, blockFlags, coins, spendCoins, extendDailyLimitByPackage, setNativeStatus } = useApp()
   const [page, setPage] = useState<PageId>('today')
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -95,15 +95,36 @@ export default function App() {
     const enabledCount = monitoredApps.filter((a) => a.limitEnabled).length
     const run = async () => {
       try {
-        await startMonitoring(rules, quoteRef.current)
-        await syncBlockingRules(rules, quoteRef.current)
+        await startMonitoring(rules, quoteRef.current, coins)
+        await syncBlockingRules(rules, quoteRef.current, coins)
         setNativeStatus({ connected: true, error: null, syncedCount: enabledCount })
       } catch (e) {
         setNativeStatus({ connected: false, error: e instanceof Error ? e.message : String(e), syncedCount: enabledCount })
       }
     }
     run()
-  }, [monitoredApps, blockFlags, setNativeStatus])
+  }, [monitoredApps, blockFlags, coins, setNativeStatus])
+
+  // 冷启动 + 恢复前台：同步原生拦截页发生的金币续时
+  useEffect(() => {
+    if (!isNative()) return
+    const apply = async () => {
+      try {
+        const adjustments = await consumePendingAdjustments()
+        for (const adj of adjustments) {
+          if (adj.spentCoins > 0) spendCoins(adj.spentCoins)
+          if (adj.addedMinutes > 0) extendDailyLimitByPackage(adj.packageName, adj.addedMinutes)
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    apply()
+    const onVis = () => { if (document.visibilityState === 'visible') apply() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coins])
 
   // 系统返回键 / 侧滑手势：优先逐层关闭浮层，而不是卡死或直接退出
   useEffect(() => {

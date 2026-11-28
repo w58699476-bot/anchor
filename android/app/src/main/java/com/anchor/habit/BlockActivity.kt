@@ -28,7 +28,7 @@ class BlockActivity : Activity() {
         val icon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
 
         setContentView(
-            BlockScreenView(this, appName, icon, quote) {
+            BlockScreenView(this, appName, pkg, icon, quote) {
                 returnHome()
             },
         )

@@ -31,6 +31,12 @@ export interface BlockingRule {
   blocks: Record<string, boolean>
 }
 
+export interface PendingAdjustment {
+  packageName: string
+  addedMinutes: number
+  spentCoins: number
+}
+
 interface AppMonitorNative {
   checkPermissions(): Promise<{ usage: boolean; overlay: boolean }>
   checkAllPermissions(): Promise<NativePermissionStatus>
@@ -41,8 +47,9 @@ interface AppMonitorNative {
   openAppDetailsSettings(): Promise<void>
   getInstalledApps(): Promise<{ apps: InstalledApp[] }>
   getTodayUsageStats(): Promise<{ usage: NativeUsageStat[] }>
-  startMonitoring(options: { rules: BlockingRule[]; quote: string }): Promise<void>
-  syncBlockingRules(options: { rules: BlockingRule[]; quote: string }): Promise<void>
+  startMonitoring(options: { rules: BlockingRule[]; quote: string; coins: number }): Promise<void>
+  syncBlockingRules(options: { rules: BlockingRule[]; quote: string; coins: number }): Promise<void>
+  consumePendingAdjustments(): Promise<{ adjustments: PendingAdjustment[] }>
 }
 
 const AppMonitor = registerPlugin<AppMonitorNative>('AppMonitor')
@@ -109,13 +116,20 @@ export async function getTodayUsageStats(): Promise<NativeUsageStat[]> {
 }
 
 /** 启动前台守护监控服务 */
-export async function startMonitoring(rules: BlockingRule[], quote: string): Promise<void> {
+export async function startMonitoring(rules: BlockingRule[], quote: string, coins: number): Promise<void> {
   if (!isNative()) return
-  await AppMonitor.startMonitoring({ rules, quote })
+  await AppMonitor.startMonitoring({ rules, quote, coins })
 }
 
 /** 同步每日限额 + 应用内阻止规则 + 清醒金句给守护/无障碍服务 */
-export async function syncBlockingRules(rules: BlockingRule[], quote: string): Promise<void> {
+export async function syncBlockingRules(rules: BlockingRule[], quote: string, coins: number): Promise<void> {
   if (!isNative()) return
-  await AppMonitor.syncBlockingRules({ rules, quote })
+  await AppMonitor.syncBlockingRules({ rules, quote, coins })
+}
+
+/** 读取并清空原生拦截页发生的金币购买续时，供前端同步扣减金币与延长限额 */
+export async function consumePendingAdjustments(): Promise<PendingAdjustment[]> {
+  if (!isNative()) return []
+  const r = await AppMonitor.consumePendingAdjustments()
+  return r.adjustments ?? []
 }

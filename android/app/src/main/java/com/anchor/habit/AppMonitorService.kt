@@ -53,7 +53,8 @@ class AppMonitorService : Service() {
         if (intent?.hasExtra("rules") != true) return
         val rules = intent.getStringExtra("rules") ?: "[]"
         val quote = intent.getStringExtra("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
-        RulesStore.save(this, rules, quote)
+        val coins = intent.getIntExtra("coins", RulesStore.getCoins(this))
+        RulesStore.save(this, rules, quote, coins)
     }
 
     private fun startForegroundCompat() {
@@ -97,8 +98,10 @@ class AppMonitorService : Service() {
         if (limitSeconds <= 0) return
         val appName = rule.optString("name", fg)
         val used = report.sessions[fg]?.seconds ?: 0L
-        notifyUsage(appName, used, limitSeconds.toLong())
-        if (used >= limitSeconds) {
+        val effectiveLimit = RulesStore.effectiveLimitSeconds(this, fg, limitSeconds)
+        RulesStore.checkAndNotifyWarnings(this, fg, appName, used, effectiveLimit)
+        notifyUsage(appName, used, effectiveLimit.toLong())
+        if (used >= effectiveLimit) {
             handler.post { block(fg, appName) }
         }
     }

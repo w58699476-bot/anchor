@@ -240,6 +240,7 @@ interface AppContextValue {
   addMonitoredApp: (name: string, packageName: string, dailyLimitMinutes: number, iconUrl?: string) => void
   setLimitEnabled: (id: string, enabled: boolean) => void
   setDailyLimit: (id: string, minutes: number) => void
+  extendDailyLimitByPackage: (packageName: string, addedMinutes: number) => void
   setTiming: (id: string, timing: boolean) => void
   tickTimingApps: () => void
   setBlockRule: (appId: string, ruleId: string, enabled: boolean) => void
@@ -559,6 +560,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setDailyLimit = (id: string, minutes: number) =>
     setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, dailyLimitMinutes: Math.max(1, Math.round(minutes)) } : a)) }))
 
+  const extendDailyLimitByPackage = (packageName: string, addedMinutes: number) =>
+    setState((s) => ({
+      ...s,
+      monitoredApps: s.monitoredApps.map((a) =>
+        a.packageName === packageName ? { ...a, dailyLimitMinutes: Math.max(1, a.dailyLimitMinutes + Math.round(addedMinutes)) } : a,
+      ),
+    }))
+
   const setTiming = (id: string, timing: boolean) =>
     setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, timing } : a)) }))
 
@@ -721,6 +730,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addMonitoredApp,
     setLimitEnabled,
     setDailyLimit,
+    extendDailyLimitByPackage,
     setTiming,
     tickTimingApps,
     setBlockRule,

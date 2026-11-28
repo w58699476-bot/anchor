@@ -91,9 +91,12 @@ class AnchorAccessibilityService : AccessibilityService() {
         if (!rule.optBoolean("limitEnabled", false)) return
         val limitSeconds = rule.optInt("limitSeconds", 0)
         if (limitSeconds <= 0) return
+        val appName = rule.optString("name", pkg)
         val used = report.sessions[pkg]?.seconds ?: 0L
-        if (used >= limitSeconds) {
-            BlockOverlayManager.show(this, pkg, rule.optString("name", pkg))
+        val effectiveLimit = RulesStore.effectiveLimitSeconds(this, pkg, limitSeconds)
+        RulesStore.checkAndNotifyWarnings(this, pkg, appName, used, effectiveLimit)
+        if (used >= effectiveLimit) {
+            BlockOverlayManager.show(this, pkg, appName)
         }
     }
 

@@ -129,12 +129,15 @@ class AppMonitorPlugin : Plugin() {
     @PluginMethod
     fun startMonitoring(call: PluginCall) {
         try {
-            val intent = Intent(context, AppMonitorService::class.java)
-            intent.action = AppMonitorService.ACTION_START
             val rulesJson = call.getArray("rules")?.toString() ?: "[]"
             val quote = call.getString("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
+            val coins = call.getInt("coins", 0)
+            RulesStore.save(context, rulesJson, quote, coins)
+            val intent = Intent(context, AppMonitorService::class.java)
+            intent.action = AppMonitorService.ACTION_START
             intent.putExtra("rules", rulesJson)
             intent.putExtra("quote", quote)
+            intent.putExtra("coins", coins)
             ContextCompat.startForegroundService(context, intent)
             call.resolve()
         } catch (e: Exception) {
@@ -147,17 +150,26 @@ class AppMonitorPlugin : Plugin() {
         try {
             val rulesJson = call.getArray("rules")?.toString() ?: "[]"
             val quote = call.getString("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
+            val coins = call.getInt("coins", 0)
             // 先落盘，让无障碍服务/守护服务立即读取
-            RulesStore.save(context, rulesJson, quote)
+            RulesStore.save(context, rulesJson, quote, coins)
             val intent = Intent(context, AppMonitorService::class.java)
             intent.action = AppMonitorService.ACTION_UPDATE
             intent.putExtra("rules", rulesJson)
             intent.putExtra("quote", quote)
+            intent.putExtra("coins", coins)
             ContextCompat.startForegroundService(context, intent)
             call.resolve()
         } catch (e: Exception) {
             call.reject("同步规则失败", e)
         }
+    }
+
+    @PluginMethod
+    fun consumePendingAdjustments(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("adjustments", RulesStore.consumePendingAdjustments(context))
+        call.resolve(ret)
     }
 
     /**

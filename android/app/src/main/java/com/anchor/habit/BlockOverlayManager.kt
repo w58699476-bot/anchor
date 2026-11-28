@@ -46,7 +46,7 @@ object BlockOverlayManager {
         if (!Settings.canDrawOverlays(context)) return
         val icon = runCatching { context.packageManager.getApplicationIcon(pkg) }.getOrNull()
         val quote = RulesStore.quote(context)
-        val view = BlockScreenView(context, name, icon, quote) {
+        val view = BlockScreenView(context, name, pkg, icon, quote) {
             hide()
             BlockActivity.instance?.finish()
             HomeNav.goHome(context)
