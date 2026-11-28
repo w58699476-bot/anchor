@@ -99,6 +99,8 @@ export interface BlockRule {
   id: string
   label: string
   enabled: boolean
+  /** 无障碍服务识别用的机器可读键，如 'douyin.liveShop' / 'wechat.moments' */
+  feature?: string
 }
 
 export interface MonitoredApp {

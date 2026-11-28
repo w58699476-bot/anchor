@@ -11,20 +11,38 @@ export interface InstalledApp {
 export interface NativeUsageStat {
   packageName: string
   seconds: number
+  buckets?: number[] // 12 个 2 小时槽位，单位秒
+  lastForegroundAt?: number
+}
+
+export interface NativePermissionStatus {
+  usageAccess: boolean
+  overlay: boolean
+  accessibility: boolean
+  batteryOptimization: boolean
 }
 
 export interface BlockingRule {
   packageName: string
+  name: string
   limitSeconds: number
+  limitEnabled: boolean
+  /** 应用内阻止特征表，如 { 'douyin.liveShop': true, 'wechat.moments': false } */
+  blocks: Record<string, boolean>
 }
 
 interface AppMonitorNative {
   checkPermissions(): Promise<{ usage: boolean; overlay: boolean }>
+  checkAllPermissions(): Promise<NativePermissionStatus>
   requestPermissions(): Promise<void>
+  openUsageAccessSettings(): Promise<void>
+  openOverlaySettings(): Promise<void>
+  openAccessibilitySettings(): Promise<void>
+  openAppDetailsSettings(): Promise<void>
   getInstalledApps(): Promise<{ apps: InstalledApp[] }>
   getTodayUsageStats(): Promise<{ usage: NativeUsageStat[] }>
-  startMonitoring(options: { rules: BlockingRule[] }): Promise<void>
-  syncBlockingRules(options: { rules: BlockingRule[] }): Promise<void>
+  startMonitoring(options: { rules: BlockingRule[]; quote: string }): Promise<void>
+  syncBlockingRules(options: { rules: BlockingRule[]; quote: string }): Promise<void>
 }
 
 const AppMonitor = registerPlugin<AppMonitorNative>('AppMonitor')
@@ -40,20 +58,50 @@ export async function checkPermissions(): Promise<{ usage: boolean; overlay: boo
   return AppMonitor.checkPermissions()
 }
 
+/** 4 项权限状态实时检测 */
+export async function checkAllPermissions(): Promise<NativePermissionStatus> {
+  if (!isNative()) return { usageAccess: true, overlay: true, accessibility: true, batteryOptimization: true }
+  return AppMonitor.checkAllPermissions()
+}
+
 /** 引导开启使用情况访问 / 悬浮窗权限 */
 export async function requestPermissions(): Promise<void> {
   if (!isNative()) return
   await AppMonitor.requestPermissions()
 }
 
-/** 读取系统已安装应用（含原生图标 Base64） */
+/** 直达「使用情况访问」设置页 */
+export async function openUsageAccessSettings(): Promise<void> {
+  if (!isNative()) return
+  await AppMonitor.openUsageAccessSettings()
+}
+
+/** 直达「悬浮窗」设置页 */
+export async function openOverlaySettings(): Promise<void> {
+  if (!isNative()) return
+  await AppMonitor.openOverlaySettings()
+}
+
+/** 直达「无障碍」设置页 */
+export async function openAccessibilitySettings(): Promise<void> {
+  if (!isNative()) return
+  await AppMonitor.openAccessibilitySettings()
+}
+
+/** 直达应用信息页（方便开启自启动/后台弹出界面/电池无限制） */
+export async function openAppDetailsSettings(): Promise<void> {
+  if (!isNative()) return
+  await AppMonitor.openAppDetailsSettings()
+}
+
+/** 读取系统已安装应用（含原生图标 Base64，96×96） */
 export async function getInstalledApps(): Promise<InstalledApp[]> {
   if (!isNative()) return []
   const r = await AppMonitor.getInstalledApps()
   return r.apps ?? []
 }
 
-/** 读取今日真实前台使用时长（浏览器回退空数组） */
+/** 读取今日真实前台使用时长（UsageEvents 精准统计，浏览器回退空数组） */
 export async function getTodayUsageStats(): Promise<NativeUsageStat[]> {
   if (!isNative()) return []
   const r = await AppMonitor.getTodayUsageStats()
@@ -61,13 +109,13 @@ export async function getTodayUsageStats(): Promise<NativeUsageStat[]> {
 }
 
 /** 启动前台守护监控服务 */
-export async function startMonitoring(rules: BlockingRule[]): Promise<void> {
+export async function startMonitoring(rules: BlockingRule[], quote: string): Promise<void> {
   if (!isNative()) return
-  await AppMonitor.startMonitoring({ rules })
+  await AppMonitor.startMonitoring({ rules, quote })
 }
 
-/** 同步每日限额与屏蔽规则给后台守护服务 */
-export async function syncBlockingRules(rules: BlockingRule[]): Promise<void> {
+/** 同步每日限额 + 应用内阻止规则 + 清醒金句给守护/无障碍服务 */
+export async function syncBlockingRules(rules: BlockingRule[], quote: string): Promise<void> {
   if (!isNative()) return
-  await AppMonitor.syncBlockingRules({ rules })
+  await AppMonitor.syncBlockingRules({ rules, quote })
 }

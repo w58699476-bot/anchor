@@ -4,6 +4,7 @@ import {
   Ban,
   BarChart2,
   Calendar,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -14,21 +15,29 @@ import {
   Hourglass,
   Play,
   Plus,
-  Quote,
   RefreshCw,
   ShieldAlert,
-  ShoppingBag,
   Smartphone,
   Trash2,
   TrendingUp,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { MonitoredApp } from '../types'
+import type { BlockRule, MonitoredApp } from '../types'
 import { QUOTE_LIBRARY } from '../data'
 import { useApp } from '../store'
 import { AppAvatar } from '../components/AppAvatar'
-import { checkPermissions, getInstalledApps, getTodayUsageStats, isNative, requestPermissions } from '../nativeMonitor'
-import type { InstalledApp } from '../nativeMonitor'
+import {
+  checkAllPermissions,
+  getInstalledApps,
+  getTodayUsageStats,
+  isNative,
+  openAccessibilitySettings,
+  openAppDetailsSettings,
+  openOverlaySettings,
+  openUsageAccessSettings,
+  syncBlockingRules,
+} from '../nativeMonitor'
+import type { BlockingRule, InstalledApp, NativePermissionStatus } from '../nativeMonitor'
 
 /* ---------------- helpers ---------------- */
 function fmtMMSS(sec: number): string {
@@ -37,80 +46,26 @@ function fmtMMSS(sec: number): string {
   const ss = s % 60
   return `${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
 }
-function fmtClock(sec: number): string {
-  const s = Math.max(0, sec)
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const ss = s % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
-}
 function fmtTotal(sec: number): string {
   const h = Math.floor(sec / 3600)
   const m = Math.floor((sec % 3600) / 60)
   if (h > 0) return `${h}时 ${m}分`
   return `${m}分`
 }
-function fmtMinSec(sec: number): string {
-  const m = Math.floor(sec / 60)
-  const s = sec % 60
-  return `${m}分 ${s}秒`
-}
 
 const APP_COLORS = ['#4285F4', '#34A853', '#FBBC05', '#EA4335']
 
-function appVisual(app: MonitoredApp): { icon: LucideIcon; bg: string; fg: string } {
-  const pkg = app.packageName.toLowerCase()
-  const name = app.name
-  if (pkg.includes('sgame') || pkg.includes('game') || name.includes('王者') || name.includes('游戏')) {
-    return { icon: Gamepad2, bg: '#FCE8E6', fg: '#B3261E' }
-  }
-  if (pkg.includes('aweme') || pkg.includes('bilibili') || name.includes('抖音') || name.includes('视频')) {
-    return { icon: Play, bg: '#E8F0FE', fg: '#0B57D0' }
-  }
-  if (pkg.includes('taobao') || pkg.includes('jd') || name.includes('购物') || name.includes('淘宝')) {
-    return { icon: ShoppingBag, bg: '#FEF7E0', fg: '#8D5B00' }
-  }
-  return { icon: Smartphone, bg: '#F1F3F4', fg: '#5F6368' }
-}
-
-const COMMON_APPS = [
+const COMMON_APPS: InstalledApp[] = [
   { name: '王者荣耀', packageName: 'com.tencent.tmgp.sgame' },
   { name: '抖音', packageName: 'com.ss.android.ugc.aweme' },
   { name: 'B站', packageName: 'tv.danmaku.bili' },
+  { name: '微信', packageName: 'com.tencent.mm' },
   { name: '小红书', packageName: 'com.xingin.xhs' },
   { name: '1688', packageName: 'com.alibaba.wireless' },
   { name: '淘宝', packageName: 'com.taobao.taobao' },
   { name: '知乎', packageName: 'com.zhihu.android' },
   { name: '微博', packageName: 'com.sina.weibo' },
 ]
-
-async function compressImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const img = new Image()
-      img.onload = () => {
-        const canvas = document.createElement('canvas')
-        canvas.width = 128
-        canvas.height = 128
-        const ctx = canvas.getContext('2d')
-        if (!ctx) {
-          reject(new Error('canvas ctx'))
-          return
-        }
-        const side = Math.min(img.width, img.height)
-        const sx = (img.width - side) / 2
-        const sy = (img.height - side) / 2
-        ctx.drawImage(img, sx, sy, side, side, 0, 0, 128, 128)
-        resolve(canvas.toDataURL('image/jpeg', 0.85))
-      }
-      img.onerror = reject
-      img.src = String(reader.result)
-    }
-    reader.onerror = reject
-    reader.readAsDataURL(file)
-  })
-}
 
 type Category = 'game' | 'video' | 'learn' | 'social'
 
@@ -202,45 +157,6 @@ function StatsChart({ data, mode }: { data: number[]; mode: 'bar' | 'curve' }) {
       )}
       <text x={2} y={H - 5} fontSize={10} fill="#5F6368">00:00</text>
       <text x={W - 2} y={H - 5} fontSize={10} fill="#5F6368" textAnchor="end">{nowLabel}</text>
-    </svg>
-  )
-}
-
-function DonutChart({ apps }: { apps: MonitoredApp[] }) {
-  const size = 200
-  const R = 88
-  const C = 2 * Math.PI * R
-  const total = apps.reduce((s, a) => s + a.usedSeconds, 0)
-  const list = [...apps].sort((a, b) => b.usedSeconds - a.usedSeconds)
-  let offset = 0
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      {total === 0 ? (
-        <circle cx={100} cy={100} r={R} fill="none" stroke="#F1F3F4" strokeWidth={14} />
-      ) : (
-        list.map((a, i) => {
-          const frac = a.usedSeconds / total
-          const gap = 2
-          const len = Math.max(0, frac * C - gap)
-          const el = (
-            <circle
-              key={a.id}
-              cx={100}
-              cy={100}
-              r={R}
-              fill="none"
-              stroke={APP_COLORS[i % APP_COLORS.length]}
-              strokeWidth={14}
-              strokeLinecap="round"
-              strokeDasharray={`${len} ${C - len}`}
-              strokeDashoffset={-offset}
-              transform="rotate(-90 100 100)"
-            />
-          )
-          offset += frac * C
-          return el
-        })
-      )}
     </svg>
   )
 }
@@ -382,7 +298,7 @@ function CooldownGate({ appName, onConfirm, onCancel }: { appName: string; onCon
   )
 }
 
-/* ---------------- BlockOverlay ---------------- */
+/* ---------------- BlockOverlay（网页环境预览） ---------------- */
 export function BlockOverlay({ app, onClose }: { app: MonitoredApp; onClose: () => void }) {
   const { savedQuotes, usageLogs } = useApp()
   const [view, setView] = useState<'quote' | 'chart'>('quote')
@@ -451,6 +367,70 @@ export function BlockOverlay({ app, onClose }: { app: MonitoredApp; onClose: () 
   )
 }
 
+/* ---------------- 设置向导 ---------------- */
+function SetupWizard({ perms }: { perms: NativePermissionStatus }) {
+  const [open, setOpen] = useState(true)
+  const items = [
+    { key: 'usageAccess' as const, label: '使用情况访问', desc: '统计应用真实使用时长', done: perms.usageAccess, onOpen: openUsageAccessSettings },
+    { key: 'overlay' as const, label: '悬浮窗权限', desc: '超限时全屏拦截', done: perms.overlay, onOpen: openOverlaySettings },
+    { key: 'accessibility' as const, label: '无障碍服务', desc: '应用内阻止干扰模块', done: perms.accessibility, onOpen: openAccessibilitySettings },
+    { key: 'batteryOptimization' as const, label: '电池无限制', desc: '守护服务常驻不中断', done: perms.batteryOptimization, onOpen: openAppDetailsSettings },
+  ]
+  const done = items.filter((i) => i.done).length
+  if (done === items.length) return null
+  return (
+    <div className="card" style={{ background: '#F8F9FA', borderRadius: 24, padding: 16 }}>
+      <button onClick={() => setOpen(!open)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div className="flex items-center gap-2">
+          <ShieldAlert size={18} strokeWidth={1.75} style={{ color: '#0B57D0' }} />
+          <span className="t-card" style={{ color: '#1F1F1F' }}>完成 Anchor 设置（{done}/4）</span>
+        </div>
+        <ChevronDown size={18} strokeWidth={1.75} style={{ color: '#5F6368', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+      </button>
+      {open && (
+        <div className="flex flex-col" style={{ marginTop: 8 }}>
+          {items.map((it) => (
+            <div key={it.key} className="flex items-center" style={{ gap: 12, padding: '10px 0', borderTop: '1px solid #F1F3F4' }}>
+              <div className="min-w-0 flex-1">
+                <p className="t-body" style={{ color: '#1F1F1F' }}>{it.label}</p>
+                <p className="t-small" style={{ color: '#5F6368' }}>{it.desc}</p>
+              </div>
+              {it.done ? (
+                <span style={{ width: 24, height: 24, borderRadius: '50%', background: '#E6F4EA', color: '#137333', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Check size={15} strokeWidth={2.25} />
+                </span>
+              ) : (
+                <button onClick={() => it.onOpen()} className="t-label" style={{ background: '#0B57D0', color: '#FFFFFF', padding: '6px 14px', borderRadius: 9999, fontWeight: 600, flexShrink: 0 }}>
+                  去开启
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ---------------- 无障碍引导弹窗 ---------------- */
+function A11yDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 85, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div className="card" style={{ background: '#FFFFFF', borderRadius: 28, padding: 24, maxWidth: 360, width: '100%' }}>
+        <div style={{ width: 48, height: 48, borderRadius: 24, background: '#D3E3FD', color: '#0B57D0', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+          <ShieldAlert size={24} strokeWidth={1.75} />
+        </div>
+        <p className="t-h1" style={{ color: '#1F1F1F', marginBottom: 8 }}>需要开启无障碍服务</p>
+        <p className="t-body" style={{ color: '#5F6368', marginBottom: 24 }}>应用内阻止依赖系统无障碍服务识别并拦截干扰模块，开启后规则即可生效。</p>
+        <div className="flex flex-col gap-2">
+          <button className="chip" style={{ background: '#0B57D0', color: '#FFFFFF', height: 48, borderRadius: 24 }} onClick={() => { openAccessibilitySettings(); onClose() }}>去开启</button>
+          <button className="chip" style={{ background: '#F1F3F4', color: '#1F1F1F', height: 48, borderRadius: 24 }} onClick={onClose}>取消</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ---------------- MonitorPage ---------------- */
 const TABS = [
   { id: 'stats' as const, label: '使用统计', icon: BarChart2 },
@@ -469,16 +449,12 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     tickTimingApps,
     setBlockRule,
     removeMonitoredApp,
-    setAppIconUrl,
     syncNativeUsage,
   } = useApp()
 
   const [tab, setTab] = useState<'stats' | 'limits' | 'blocks'>('stats')
   const [sheetApp, setSheetApp] = useState<MonitoredApp | null>(null)
   const [adding, setAdding] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newPkg, setNewPkg] = useState('')
-  const [newLimit, setNewLimit] = useState('30')
   const [cooldown, setCooldown] = useState<null | { appName: string; action: () => void }>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [dayOffset, setDayOffset] = useState(0)
@@ -486,14 +462,15 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   const [chartMode, setChartMode] = useState<'bar' | 'curve'>('curve')
   const [hideZero, setHideZero] = useState(false)
   const [limitInput, setLimitInput] = useState('')
-  const [newIconUrl, setNewIconUrl] = useState('')
-  const addFileRef = useRef<HTMLInputElement | null>(null)
-  const editFileRef = useRef<HTMLInputElement | null>(null)
   const [native, setNative] = useState(false)
-  const [perm, setPerm] = useState<{ usage: boolean; overlay: boolean } | null>(null)
+  const [perms, setPerms] = useState<NativePermissionStatus | null>(null)
   const [installedApps, setInstalledApps] = useState<InstalledApp[]>([])
   const [installedLoading, setInstalledLoading] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
+  const [addDuration, setAddDuration] = useState(30)
+  const [a11yDialog, setA11yDialog] = useState(false)
+
+  const quoteRef = useRef(QUOTE_LIBRARY[0]?.text ?? '你在每一个有意识的决定中变得更加有意图。')
 
   useEffect(() => {
     const id = setInterval(tickTimingApps, 1000)
@@ -501,37 +478,55 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 原生环境：权限状态 + UsageEvents 真实使用时长（前台恢复时刷新）
   useEffect(() => {
-    let cancelled = false
     const n = isNative()
     setNative(n)
     if (!n) return
-
-    const syncUsage = async () => {
+    let cancelled = false
+    const refresh = async () => {
       try {
-        const stats = await getTodayUsageStats()
-        if (stats.length) syncNativeUsage(stats)
+        const p = await checkAllPermissions()
+        if (!cancelled) setPerms(p)
+        if (p.usageAccess) {
+          const stats = await getTodayUsageStats()
+          if (!cancelled && stats.length) syncNativeUsage(stats)
+        }
       } catch {
         /* ignore */
       }
     }
-    const refresh = async () => {
-      const p = await checkPermissions()
-      if (!cancelled) setPerm(p)
-      if (p.usage) await syncUsage()
+    const onVis = () => {
+      if (document.visibilityState === 'visible') refresh()
     }
-
+    document.addEventListener('visibilitychange', onVis)
     refresh()
     const id = setInterval(refresh, 30000)
     return () => {
       cancelled = true
+      document.removeEventListener('visibilitychange', onVis)
       clearInterval(id)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 原生环境：把每日限额 + 应用内阻止规则同步给守护/无障碍服务
+  useEffect(() => {
+    if (!native) return
+    const rules: BlockingRule[] = monitoredApps.map((a) => ({
+      packageName: a.packageName,
+      name: a.name,
+      limitSeconds: a.dailyLimitMinutes * 60,
+      limitEnabled: a.limitEnabled,
+      blocks: Object.fromEntries(a.blockRules.filter((r) => r.feature).map((r) => [r.feature as string, r.enabled])),
+    }))
+    syncBlockingRules(rules, quoteRef.current).catch(() => {})
+  }, [monitoredApps, native])
+
+  // 网页环境：限额超限时预览拦截界面
   const shownRef = useRef<Set<string>>(new Set())
   useEffect(() => {
+    if (native) return
     for (const a of monitoredApps) {
       const over = a.limitEnabled && a.usedSeconds >= a.dailyLimitMinutes * 60
       if (over && !shownRef.current.has(a.id)) {
@@ -540,7 +535,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
       }
       if (!over) shownRef.current.delete(a.id)
     }
-  }, [monitoredApps, onShowBlock])
+  }, [monitoredApps, native, onShowBlock])
 
   const totalUsed = monitoredApps.reduce((s, a) => s + a.usedSeconds, 0)
   const dayLabel = ['前天', '昨天', '今天'][dayOffset + 2]
@@ -585,47 +580,11 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     }
   }
 
-  const addApp = () => {
-    addMonitoredApp(newName, newPkg, Number(newLimit) || 30, newIconUrl || undefined)
-    setNewName('')
-    setNewPkg('')
-    setNewLimit('30')
-    setNewIconUrl('')
-    setAdding(false)
-  }
-
-  const handleAddIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]
-    if (!f) return
-    try {
-      setNewIconUrl(await compressImage(f))
-    } catch {
-      /* ignore */
-    }
-    e.target.value = ''
-  }
-
-  const handleEditIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]
-    if (!f || !sheetApp) return
-    try {
-      setAppIconUrl(sheetApp.id, await compressImage(f))
-    } catch {
-      /* ignore */
-    }
-    e.target.value = ''
-  }
-
-  const selectInstalledApp = (app: InstalledApp) => {
-    setNewName(app.name)
-    setNewPkg(app.packageName)
-    setNewIconUrl(app.iconUrl || '')
-  }
-
   const openAddSheet = async () => {
     setAdding(true)
     setSearchQuery('')
-    if (native) {
+    setAddDuration(30)
+    if (native && perms?.usageAccess) {
       setInstalledLoading(true)
       try {
         setInstalledApps(await getInstalledApps())
@@ -635,6 +594,17 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
         setInstalledLoading(false)
       }
     }
+  }
+
+  const addFromList = (app: InstalledApp) => {
+    addMonitoredApp(app.name, app.packageName, addDuration, app.iconUrl)
+    setAdding(false)
+    setSearchQuery('')
+  }
+
+  const toggleBlockRule = (a: MonitoredApp, r: BlockRule, v: boolean) => {
+    setBlockRule(a.id, r.id, v)
+    if (v && native && perms && !perms.accessibility) setA11yDialog(true)
   }
 
   const toggleExpand = (id: string) =>
@@ -647,7 +617,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
 
   const sortedApps = [...monitoredApps].sort((a, b) => b.usedSeconds - a.usedSeconds)
   const visibleApps = hideZero ? sortedApps.filter((a) => a.usedSeconds > 0) : sortedApps
-  const filteredInstalledApps = installedApps.filter((a) => {
+  const selectableApps: InstalledApp[] = native && perms?.usageAccess ? installedApps : COMMON_APPS
+  const filteredSelectable = selectableApps.filter((a) => {
     const q = searchQuery.trim().toLowerCase()
     return !q || a.name.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
   })
@@ -665,6 +636,9 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
       </header>
 
       <div className="page-body no-scroll" style={{ paddingBottom: 96 }}>
+        {/* 设置向导（原生） */}
+        {native && perms && <SetupWizard perms={perms} />}
+
         {/* ---------------- stats ---------------- */}
         {tab === 'stats' && (
           <div className="flex flex-col gap-4 pt-2">
@@ -729,12 +703,12 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
               </div>
             </div>
 
-            {/* ranking */}
+            {/* ranking（点击行滑出设置/修改每日限额抽屉） */}
             <div className="flex flex-col">
               {visibleApps.map((a) => {
                 const pct = totalUsed > 0 ? (a.usedSeconds / totalUsed) * 100 : 0
                 return (
-                  <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 4px' }}>
+                  <div key={a.id} onClick={() => openSheet(a)} role="button" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 4px', cursor: 'pointer' }}>
                     <AppAvatar app={a} size={42} />
                     <div className="min-w-0 flex-1">
                       <span style={{ fontSize: 15, fontWeight: 500, color: '#1F1F1F' }}>{a.name}</span>
@@ -756,20 +730,6 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
         {/* ---------------- limits ---------------- */}
         {tab === 'limits' && (
           <div className="flex flex-col pt-2">
-            {native && perm && (!perm.usage || !perm.overlay) && (
-              <div className="card" style={{ background: '#FEF7E0', borderRadius: 16, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
-                <ShieldAlert size={20} strokeWidth={1.75} style={{ color: '#8D5B00', flexShrink: 0 }} />
-                <div className="flex-1">
-                  <p className="t-label" style={{ color: '#8D5B00', fontWeight: 600 }}>需要开启系统权限</p>
-                  <p className="t-small" style={{ color: '#8D5B00' }}>
-                    {!perm.usage && !perm.overlay ? '使用情况访问 + 悬浮窗权限' : !perm.usage ? '使用情况访问权限' : '悬浮窗权限'}
-                  </p>
-                </div>
-                <button className="t-label" style={{ background: '#0B57D0', color: '#FFFFFF', padding: '6px 14px', borderRadius: 9999, fontWeight: 600 }} onClick={() => requestPermissions()}>
-                  去开启
-                </button>
-              </div>
-            )}
             {monitoredApps.map((a) => {
               const remaining = a.dailyLimitMinutes * 60 - a.usedSeconds
               const remainingMin = Math.max(0, Math.round(remaining / 60))
@@ -819,12 +779,12 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                   {open && (
                     <div className="flex flex-col" style={{ padding: '0 0 6px 52px' }}>
                       {a.blockRules.length === 0 ? (
-                        <p className="t-label" style={{ color: '#5F6368', padding: '10px 0' }}>暂无细粒度阻止规则</p>
+                        <p className="t-label" style={{ color: '#5F6368', padding: '10px 0' }}>该应用暂无细粒度阻止规则</p>
                       ) : (
                         a.blockRules.map((r) => (
                           <div key={r.id} className="flex items-center justify-between" style={{ padding: '12px 0' }}>
                             <span className="t-body" style={{ color: '#1F1F1F' }}>{r.label}</span>
-                            <Switch on={r.enabled} onChange={(v) => setBlockRule(a.id, r.id, v)} />
+                            <Switch on={r.enabled} onChange={(v) => toggleBlockRule(a, r, v)} />
                           </div>
                         ))
                       )}
@@ -847,20 +807,17 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
         ))}
       </nav>
 
-      {/* app actions bottom sheet */}
+      {/* 设置/修改每日限额底部抽屉 */}
       <BottomSheet open={!!sheetApp} onClose={() => setSheetApp(null)}>
         {sheetApp && (
           <div className="flex flex-col">
             <div className="flex items-center gap-3" style={{ marginBottom: 12 }}>
-              <div onClick={() => editFileRef.current?.click()} style={{ cursor: 'pointer' }}>
-                <AppAvatar app={sheetApp} size={56} />
-              </div>
+              <AppAvatar app={sheetApp} size={56} />
               <div className="flex-1">
                 <p className="t-h1" style={{ color: '#1F1F1F' }}>{sheetApp.name}</p>
-                <p className="t-small" style={{ color: '#5F6368' }}>点击图标更换</p>
+                <p className="t-small" style={{ color: '#5F6368' }}>{sheetApp.packageName}</p>
               </div>
             </div>
-            <input ref={editFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleEditIcon} />
             <p className="t-label" style={{ color: '#5F6368', marginBottom: 12 }}>每日使用限额</p>
 
             <div className="flex flex-wrap gap-2" style={{ marginBottom: 10 }}>
@@ -900,67 +857,51 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
         )}
       </BottomSheet>
 
-      {/* add form bottom sheet */}
+      {/* 添加应用定时器底部抽屉（仅搜索 + 时长快选 + 应用列表） */}
       <BottomSheet open={adding} onClose={() => setAdding(false)}>
-        <p className="t-h1" style={{ color: '#1F1F1F', marginBottom: 12 }}>添加应用定时器</p>
+        <p className="t-h1" style={{ color: '#1F1F1F', marginBottom: 4 }}>添加应用定时器</p>
+        <p className="t-small" style={{ color: '#5F6368', marginBottom: 12 }}>选择每日使用限额</p>
 
-        {native ? (
-          <div className="flex flex-col gap-2" style={{ marginBottom: 12 }}>
-            <input className="capsule-input" style={{ height: 40 }} placeholder="搜索已安装应用" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-            <div className="no-scroll flex flex-col" style={{ maxHeight: 200, overflowY: 'auto' }}>
-              {installedLoading ? (
-                <p className="t-label" style={{ color: '#5F6368', padding: '12px 0' }}>正在加载已安装应用…</p>
-              ) : filteredInstalledApps.length === 0 ? (
-                <p className="t-label" style={{ color: '#5F6368', padding: '12px 0' }}>未找到匹配应用</p>
-              ) : (
-                filteredInstalledApps.map((app) => (
-                  <div key={app.packageName} onClick={() => selectInstalledApp(app)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 4px', cursor: 'pointer', borderBottom: '1px solid #F1F3F4' }}>
-                    <AppAvatar app={app} size={40} />
-                    <div className="flex-1 min-w-0">
-                      <span className="t-body" style={{ color: '#1F1F1F' }}>{app.name}</span>
-                      <p className="t-small" style={{ color: '#5F6368' }}>{app.packageName}</p>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="flex gap-2 no-scroll" style={{ overflowX: 'auto', marginBottom: 12 }}>
-            {COMMON_APPS.map((a) => (
-              <button
-                key={a.packageName}
-                onClick={() => { setNewName(a.name); setNewPkg(a.packageName); setNewIconUrl('') }}
-                className="t-label"
-                style={{ padding: '7px 14px', borderRadius: 9999, background: newPkg === a.packageName ? '#D3E3FD' : '#F1F3F4', color: newPkg === a.packageName ? '#0B57D0' : '#1F1F1F', whiteSpace: 'nowrap' }}
-              >
-                {a.name}
-              </button>
-            ))}
-          </div>
+        <div className="flex gap-2" style={{ marginBottom: 12 }}>
+          {[15, 30, 45, 60].map((m) => (
+            <button
+              key={m}
+              onClick={() => setAddDuration(m)}
+              className="t-label"
+              style={{ padding: '8px 16px', borderRadius: 9999, background: addDuration === m ? '#D3E3FD' : '#F1F3F4', color: addDuration === m ? '#0B57D0' : '#1F1F1F', fontWeight: addDuration === m ? 600 : 400 }}
+            >
+              {m}分钟
+            </button>
+          ))}
+        </div>
+
+        <input className="capsule-input" style={{ height: 40, marginBottom: 8 }} placeholder="搜索应用" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+
+        {native && !perms?.usageAccess && (
+          <p className="t-small" style={{ color: '#8D5B00', marginBottom: 6 }}>未授权使用情况访问，展示内置常用应用</p>
         )}
 
-        <div className="flex items-center gap-3" style={{ marginBottom: 12 }}>
-          <div onClick={() => addFileRef.current?.click()} style={{ cursor: 'pointer' }}>
-            <AppAvatar app={{ name: newName || '应用', packageName: newPkg, iconUrl: newIconUrl }} size={56} />
-          </div>
-          <div className="flex-1">
-            <p className="t-label" style={{ color: '#1F1F1F' }}>点击图标上传真实图标</p>
-            <p className="t-small" style={{ color: '#5F6368' }}>自动压缩为 128×128</p>
-          </div>
-        </div>
-        <input ref={addFileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleAddIcon} />
-
-        <div className="flex flex-col gap-3">
-          <input className="capsule-input" style={{ height: 44 }} placeholder="应用名称" value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <input className="capsule-input" style={{ height: 44 }} placeholder="包名（如 com.tencent.tmgp.sgame）" value={newPkg} onChange={(e) => setNewPkg(e.target.value)} />
-          <input className="capsule-input" style={{ height: 44 }} placeholder="每日限额（分钟）" value={newLimit} inputMode="numeric" onChange={(e) => setNewLimit(e.target.value.replace(/\D/g, ''))} />
-        </div>
-        <div className="flex gap-2" style={{ marginTop: 16 }}>
-          <button className="chip flex-1" style={{ background: '#F1F3F4', color: '#1F1F1F' }} onClick={() => setAdding(false)}>取消</button>
-          <button className="chip flex-1" style={{ background: '#0B57D0', color: '#FFFFFF' }} onClick={addApp}>保存</button>
+        <div className="no-scroll flex flex-col" style={{ maxHeight: 260, overflowY: 'auto' }}>
+          {installedLoading ? (
+            <p className="t-label" style={{ color: '#5F6368', padding: '12px 0' }}>正在加载已安装应用…</p>
+          ) : filteredSelectable.length === 0 ? (
+            <p className="t-label" style={{ color: '#5F6368', padding: '12px 0' }}>未找到匹配应用</p>
+          ) : (
+            filteredSelectable.map((app) => (
+              <button key={app.packageName} onClick={() => addFromList(app)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 4px', cursor: 'pointer', borderBottom: '1px solid #F1F3F4', textAlign: 'left', width: '100%' }}>
+                <AppAvatar app={app} size={40} />
+                <div className="flex-1 min-w-0">
+                  <span className="t-body" style={{ color: '#1F1F1F' }}>{app.name}</span>
+                  <p className="t-small" style={{ color: '#5F6368' }}>{app.packageName}</p>
+                </div>
+                <Plus size={18} strokeWidth={1.75} style={{ color: '#5F6368' }} />
+              </button>
+            ))
+          )}
         </div>
       </BottomSheet>
+
+      {a11yDialog && <A11yDialog onClose={() => setA11yDialog(false)} />}
 
       {cooldown && (
         <CooldownGate

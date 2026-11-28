@@ -121,10 +121,7 @@ const DEFAULT_MONITORED_APPS: MonitoredApp[] = [
     usedSeconds: 15 * 60,
     limitEnabled: true,
     timing: false,
-    blockRules: [
-      { id: 'r1', label: '阻止短视频推荐流', enabled: true },
-      { id: 'r2', label: '阻止搜索发现', enabled: false },
-    ],
+    blockRules: [],
   },
   {
     id: 'app-douyin',
@@ -134,11 +131,29 @@ const DEFAULT_MONITORED_APPS: MonitoredApp[] = [
     usedSeconds: 30 * 60,
     limitEnabled: true,
     timing: false,
+    blockRules: [{ id: 'r1', label: '屏蔽直播/商城', enabled: false, feature: 'douyin.liveShop' }],
+  },
+  {
+    id: 'app-bilibili',
+    name: 'B站',
+    packageName: 'tv.danmaku.bili',
+    dailyLimitMinutes: 60,
+    usedSeconds: 20 * 60,
+    limitEnabled: false,
+    timing: false,
+    blockRules: [{ id: 'r1', label: '屏蔽首页推荐/热门', enabled: false, feature: 'bilibili.feed' }],
+  },
+  {
+    id: 'app-wechat',
+    name: '微信',
+    packageName: 'com.tencent.mm',
+    dailyLimitMinutes: 120,
+    usedSeconds: 40 * 60,
+    limitEnabled: false,
+    timing: false,
     blockRules: [
-      { id: 'r1', label: '屏蔽短视频推荐流', enabled: true },
-      { id: 'r2', label: '屏蔽搜索发现', enabled: true },
-      { id: 'r3', label: '阻止评论区刷屏', enabled: false },
-      { id: 'r4', label: '打开前强制 10 秒冷静呼吸', enabled: true },
+      { id: 'r1', label: '屏蔽朋友圈', enabled: false, feature: 'wechat.moments' },
+      { id: 'r2', label: '屏蔽视频号', enabled: false, feature: 'wechat.channels' },
     ],
   },
   {
@@ -149,10 +164,7 @@ const DEFAULT_MONITORED_APPS: MonitoredApp[] = [
     usedSeconds: 8 * 60,
     limitEnabled: false,
     timing: false,
-    blockRules: [
-      { id: 'r1', label: '屏蔽推荐流', enabled: false },
-      { id: 'r2', label: '阻止冲动种草', enabled: false },
-    ],
+    blockRules: [{ id: 'r1', label: '屏蔽发现流', enabled: false, feature: 'xhs.discover' }],
   },
 ]
 
@@ -271,7 +283,7 @@ interface AppContextValue {
   setBlockRule: (appId: string, ruleId: string, enabled: boolean) => void
   removeMonitoredApp: (id: string) => void
   setAppIconUrl: (id: string, iconUrl: string) => void
-  syncNativeUsage: (stats: { packageName: string; seconds: number }[]) => void
+  syncNativeUsage: (stats: { packageName: string; seconds: number; buckets?: number[] }[]) => void
 
   pushFire: (f: Omit<FireEvent, 'id'>) => void
   removeFire: (id: string) => void
@@ -590,14 +602,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setAppIconUrl = (id: string, iconUrl: string) =>
     setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, iconUrl: iconUrl || undefined } : a)) }))
 
-  const syncNativeUsage = (stats: { packageName: string; seconds: number }[]) =>
-    setState((s) => ({
-      ...s,
-      monitoredApps: s.monitoredApps.map((a) => {
+  const syncNativeUsage = (stats: { packageName: string; seconds: number; buckets?: number[] }[]) =>
+    setState((s) => {
+      const apps = s.monitoredApps.map((a) => {
         const st = stats.find((x) => x.packageName === a.packageName)
         return st ? { ...a, usedSeconds: st.seconds } : a
-      }),
-    }))
+      })
+      let usageLogs = s.usageLogs
+      const statsWithBuckets = stats.filter((x) => Array.isArray(x.buckets) && x.buckets.length === 12)
+      if (statsWithBuckets.length > 0) {
+        const byPackage = new Map<string, number[]>()
+        statsWithBuckets.forEach((x) => byPackage.set(x.packageName, x.buckets as number[]))
+        const rebuiltIds = new Set<string>()
+        const rebuilt: UsageLog[] = []
+        apps.forEach((a) => {
+          const b = byPackage.get(a.packageName)
+          if (!b) return
+          rebuiltIds.add(a.id)
+          for (let bi = 0; bi < 12; bi++) {
+            const sec = b[bi] || 0
+            const half = Math.round(sec / 2)
+            rebuilt.push({ id: uid(), appId: a.id, hour: bi * 2, seconds: half })
+            rebuilt.push({ id: uid(), appId: a.id, hour: bi * 2 + 1, seconds: sec - half })
+          }
+        })
+        if (rebuilt.length) {
+          usageLogs = [...s.usageLogs.filter((l) => !rebuiltIds.has(l.appId)), ...rebuilt]
+        }
+      }
+      return { ...s, monitoredApps: apps, usageLogs }
+    })
 
   const pushFire = useCallback((f: Omit<FireEvent, 'id'>) => {
     const id = uid()

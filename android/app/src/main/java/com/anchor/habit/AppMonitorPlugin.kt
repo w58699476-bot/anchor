@@ -1,7 +1,6 @@
 package com.anchor.habit
 
 import android.app.AppOpsManager
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -11,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.util.Base64
@@ -21,7 +21,6 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.ByteArrayOutputStream
-import java.util.Calendar
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -37,6 +36,16 @@ class AppMonitorPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun checkAllPermissions(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("usageAccess", hasUsageAccess())
+        ret.put("overlay", Settings.canDrawOverlays(context))
+        ret.put("accessibility", isAccessibilityEnabled())
+        ret.put("batteryOptimization", isBatteryOptimizationIgnored())
+        call.resolve(ret)
+    }
+
+    @PluginMethod
     fun requestPermissions(call: PluginCall) {
         try {
             when {
@@ -44,8 +53,9 @@ class AppMonitorPlugin : Plugin() {
                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                 !Settings.canDrawOverlays(context) ->
                     context.startActivity(
-                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
                     )
+                else -> openAccessibilitySettings(call)
             }
             call.resolve()
         } catch (e: Exception) {
@@ -54,20 +64,37 @@ class AppMonitorPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun openUsageAccessSettings(call: PluginCall) {
+        context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun openOverlaySettings(call: PluginCall) {
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
+        )
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun openAccessibilitySettings(call: PluginCall) {
+        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun openAppDetailsSettings(call: PluginCall) {
+        context.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+        )
+        call.resolve()
+    }
+
+    @PluginMethod
     fun getInstalledApps(call: PluginCall) {
         try {
-            val pm = context.packageManager
-            val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            val arr = JSONArray()
-            for (info in apps) {
-                if (info.flags and ApplicationInfo.FLAG_SYSTEM != 0) continue
-                if (info.packageName == context.packageName) continue
-                val obj = JSONObject()
-                obj.put("packageName", info.packageName)
-                obj.put("name", pm.getApplicationLabel(info).toString())
-                obj.put("iconUrl", drawableToBase64(pm.getApplicationIcon(info)) ?: JSONObject.NULL)
-                arr.put(obj)
-            }
+            val arr = buildInstalledApps()
             val ret = JSObject()
             ret.put("apps", arr)
             call.resolve(ret)
@@ -79,23 +106,17 @@ class AppMonitorPlugin : Plugin() {
     @PluginMethod
     fun getTodayUsageStats(call: PluginCall) {
         try {
-            val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-            val cal = Calendar.getInstance()
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            val start = cal.timeInMillis
-            val end = System.currentTimeMillis()
-            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, end)
             val arr = JSONArray()
-            stats?.forEach { s ->
-                if (s.totalTimeInForeground > 0) {
-                    val obj = JSONObject()
-                    obj.put("packageName", s.packageName)
-                    obj.put("seconds", s.totalTimeInForeground / 1000)
-                    arr.put(obj)
-                }
+            for ((pkg, session) in UsageEngine.queryToday(context)) {
+                if (session.seconds <= 0) continue
+                val obj = JSONObject()
+                obj.put("packageName", pkg)
+                obj.put("seconds", session.seconds)
+                obj.put("lastForegroundAt", session.lastForegroundAt)
+                val buckets = JSONArray()
+                for (i in 0 until 12) buckets.put(session.buckets[i])
+                obj.put("buckets", buckets)
+                arr.put(obj)
             }
             val ret = JSObject()
             ret.put("usage", arr)
@@ -108,10 +129,10 @@ class AppMonitorPlugin : Plugin() {
     @PluginMethod
     fun startMonitoring(call: PluginCall) {
         try {
-            val rules = call.getArray("rules")
             val intent = Intent(context, AppMonitorService::class.java)
             intent.action = AppMonitorService.ACTION_START
-            intent.putExtra("rules", rules.toString())
+            intent.putExtra("rules", call.getArray("rules").toString())
+            intent.putExtra("quote", call.getString("quote", "你在每一个有意识的决定中变得更加有意图。"))
             ContextCompat.startForegroundService(context, intent)
             call.resolve()
         } catch (e: Exception) {
@@ -122,15 +143,52 @@ class AppMonitorPlugin : Plugin() {
     @PluginMethod
     fun syncBlockingRules(call: PluginCall) {
         try {
-            val rules = call.getArray("rules")
+            val rulesJson = call.getArray("rules").toString()
+            val quote = call.getString("quote", "你在每一个有意识的决定中变得更加有意图。")
+            // 先落盘，让无障碍服务/守护服务立即读取
+            RulesStore.save(context, rulesJson, quote)
             val intent = Intent(context, AppMonitorService::class.java)
             intent.action = AppMonitorService.ACTION_UPDATE
-            intent.putExtra("rules", rules.toString())
+            intent.putExtra("rules", rulesJson)
+            intent.putExtra("quote", quote)
             ContextCompat.startForegroundService(context, intent)
             call.resolve()
         } catch (e: Exception) {
             call.reject("同步规则失败", e)
         }
+    }
+
+    /**
+     * 合并 UsageEvents（近 7 天活跃应用）与 PackageManager.queryIntentActivities
+     * （ACTION_MAIN + CATEGORY_LAUNCHER），排除自身包名，提取 96×96 Base64 真实图标，
+     * 彻底绕过国产 ROM 对应用列表的拦截。
+     */
+    private fun buildInstalledApps(): JSONArray {
+        val pm = context.packageManager
+        val active = UsageEngine.activePackages(context, 7)
+        val seen = HashSet<String>()
+        val arr = JSONArray()
+
+        fun add(pkg: String) {
+            if (pkg.isBlank() || pkg == context.packageName || !seen.add(pkg)) return
+            val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return
+            if (info.flags and ApplicationInfo.FLAG_SYSTEM != 0) return
+            val obj = JSONObject()
+            obj.put("packageName", pkg)
+            obj.put("name", pm.getApplicationLabel(info).toString())
+            obj.put("iconUrl", drawableToBase64(pm.getApplicationIcon(info)) ?: JSONObject.NULL)
+            arr.put(obj)
+        }
+
+        // 1) Launcher 可见应用（真实图标最全）
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolves = pm.queryIntentActivities(launcher, PackageManager.MATCH_ALL)
+        for (r in resolves) add(r.activityInfo?.packageName ?: "")
+
+        // 2) 近 7 天活跃但可能没有 launcher 图标的应用
+        for (pkg in active) add(pkg)
+
+        return arr
     }
 
     private fun hasUsageAccess(): Boolean {
@@ -144,9 +202,22 @@ class AppMonitorPlugin : Plugin() {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
+    private fun isAccessibilityEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+        return enabled.split(':').any { it.contains("AnchorAccessibilityService") }
+    }
+
+    private fun isBatteryOptimizationIgnored(): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+
     private fun drawableToBase64(drawable: Drawable): String? {
         return try {
-            val size = 128
+            val size = 96
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
             drawable.setBounds(0, 0, size, size)

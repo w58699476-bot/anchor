@@ -4,4 +4,5 @@
     <string name="title_activity_main">Anchor</string>
     <string name="package_name">com.anchor.habit</string>
     <string name="custom_url_scheme">com.anchor.habit</string>
+    <string name="accessibility_service_description">用于识别并屏蔽你设定干扰模块（抖音直播/商城、B站首页推荐、微信朋友圈/视频号、小红书发现流），仅在触发时执行返回操作。</string>
 </resources>

@@ -5,12 +5,21 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
 import android.os.IBinder
-import org.json.JSONArray
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 
+/**
+ * 前台守护服务：基于 UsageEvents 精准统计，命中限额时执行「悬浮遮罩 + BlockActivity」双层零后门拦截。
+ */
 class AppMonitorService : Service() {
 
     companion object {
@@ -18,36 +27,46 @@ class AppMonitorService : Service() {
         const val ACTION_UPDATE = "com.anchor.habit.UPDATE"
         const val CHANNEL_ID = "app_monitor"
         private const val NOTIFICATION_ID = 1001
-        private const val INTERVAL_MS = 3000L
+        private const val LOOP_MS = 1000L
+        private const val USAGE_REFRESH_MS = 15_000L
     }
 
-    private var rules: JSONArray = JSONArray()
+    private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var thread: Thread? = null
+    private var overlay: View? = null
+    private var usageCache = HashMap<String, Long>()
+    private var lastUsageRefresh = 0L
+    private var lastBlockAt = 0L
+
+    private val windowManager: WindowManager
+        get() = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> {
+            ACTION_START, ACTION_UPDATE -> {
+                saveRules(intent)
                 startForeground(NOTIFICATION_ID, buildNotification())
-                rules = parse(intent.getStringExtra("rules"))
                 startLoop()
             }
-            ACTION_UPDATE -> {
-                rules = parse(intent.getStringExtra("rules"))
-                startLoop()
-            }
+            else -> startForeground(NOTIFICATION_ID, buildNotification())
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         running = false
+        hideOverlay()
         super.onDestroy()
     }
 
-    private fun parse(raw: String?): JSONArray = runCatching { JSONArray(raw ?: "[]") }.getOrDefault(JSONArray())
+    private fun saveRules(intent: Intent?) {
+        val rules = intent?.getStringExtra("rules") ?: "[]"
+        val quote = intent?.getStringExtra("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
+        RulesStore.save(this, rules, quote)
+    }
 
     private fun startLoop() {
         if (running) return
@@ -55,50 +74,103 @@ class AppMonitorService : Service() {
         thread = Thread {
             while (running) {
                 try {
-                    checkForeground()
+                    tick()
                 } catch (_: Exception) {
                     // ignore transient errors
                 }
-                Thread.sleep(INTERVAL_MS)
+                try {
+                    Thread.sleep(LOOP_MS)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
             }
         }
         thread?.start()
     }
 
-    private fun checkForeground() {
-        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return
+    private fun tick() {
         val now = System.currentTimeMillis()
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 10000, now)
-        val top = stats?.maxByOrNull { it.lastTimeUsed } ?: return
-        val pkg = top.packageName
-
-        for (i in 0 until rules.length()) {
-            val rule = rules.getJSONObject(i)
-            if (rule.optString("packageName") != pkg) continue
-            val limitSeconds = rule.optInt("limitSeconds", 0)
-            val usedSeconds = queryTodaySeconds(usm, pkg, now)
-            if (limitSeconds > 0 && usedSeconds >= limitSeconds) {
-                launchBlockScreen(pkg)
-            }
-            break
+        if (now - lastUsageRefresh > USAGE_REFRESH_MS) {
+            val map = HashMap<String, Long>()
+            for ((pkg, s) in UsageEngine.queryToday(this, now)) map[pkg] = s.seconds
+            usageCache = map
+            lastUsageRefresh = now
+        }
+        val fg = UsageEngine.recentForeground(this, 10_000L) ?: return
+        if (fg == packageName) return
+        val rule = RulesStore.find(this, fg) ?: return
+        if (!rule.optBoolean("limitEnabled", false)) return
+        val limitSeconds = rule.optInt("limitSeconds", 0)
+        if (limitSeconds <= 0) return
+        val used = usageCache[fg] ?: (UsageEngine.queryToday(this, now)[fg]?.seconds ?: 0L)
+        if (used >= limitSeconds) {
+            handler.post { block(fg, rule.optString("name", fg)) }
         }
     }
 
-    private fun queryTodaySeconds(usm: UsageStatsManager, pkg: String, now: Long): Long {
-        val cal = java.util.Calendar.getInstance()
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        cal.set(java.util.Calendar.MINUTE, 0)
-        cal.set(java.util.Calendar.SECOND, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, cal.timeInMillis, now)
-        return stats?.firstOrNull { it.packageName == pkg }?.totalTimeInForeground?.div(1000) ?: 0L
+    private fun block(pkg: String, name: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastBlockAt < 3000L) return
+        lastBlockAt = now
+        val quote = RulesStore.quote(this)
+        showOverlay(pkg, name, quote)
+        launchBlockActivity(pkg, name, quote)
     }
 
-    private fun launchBlockScreen(pkg: String) {
+    private fun showOverlay(pkg: String, name: String, quote: String) {
+        if (overlay != null) return
+        if (!Settings.canDrawOverlays(this)) return
+        val icon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
+        val view = BlockScreenView(this, name, icon, quote) {
+            hideOverlay()
+            launchAnchor()
+        }
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            type,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        )
+        lp.gravity = Gravity.TOP or Gravity.START
+        try {
+            windowManager.addView(view, lp)
+            overlay = view
+        } catch (_: Exception) {
+            // overlay 失败则依赖 BlockActivity
+        }
+    }
+
+    private fun hideOverlay() {
+        overlay?.let { runCatching { windowManager.removeView(it) } }
+        overlay = null
+    }
+
+    private fun launchBlockActivity(pkg: String, name: String, quote: String) {
         val intent = Intent(this, BlockActivity::class.java)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
         intent.putExtra("packageName", pkg)
-        startActivity(intent)
+        intent.putExtra("appName", name)
+        intent.putExtra("quote", quote)
+        runCatching { startActivity(intent) }
+    }
+
+    private fun launchAnchor() {
+        runCatching {
+            val intent = packageManager.getLaunchIntentForPackage(packageName)
+            if (intent != null) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                startActivity(intent)
+            }
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -107,15 +179,15 @@ class AppMonitorService : Service() {
             NotificationChannel(CHANNEL_ID, "应用监控守护", NotificationManager.IMPORTANCE_LOW)
         )
         val pi = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("Anchor 正在守护你的时间")
+            .setContentTitle("Anchor 守护中 · 专注自律")
             .setContentText("应用监控后台运行中")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentIntent(pi)
             .setOngoing(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
             .build()
     }
 }
