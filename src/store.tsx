@@ -235,6 +235,7 @@ interface AppContextValue {
   completeBoredom: (actionId: string, from: { x: number; y: number }) => void
   addWish: (name: string, cost: number) => void
   redeemWish: (id: string) => void
+  spendCoins: (amount: number) => boolean
 
   addMonitoredApp: (name: string, packageName: string, dailyLimitMinutes: number, iconUrl?: string) => void
   setLimitEnabled: (id: string, enabled: boolean) => void
@@ -509,6 +510,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ...s, coins: s.coins - w.cost, wishes: s.wishes.map((x) => (x.id === id ? { ...x, redeemed: true } : x)) }
     })
 
+  const spendCoins = (amount: number): boolean => {
+    if (amount <= 0) return false
+    if (state.coins < amount) return false
+    setState((s) => ({ ...s, coins: s.coins - amount }))
+    return true
+  }
+
   const addMonitoredApp = (name: string, packageName: string, dailyLimitMinutes: number, iconUrl?: string) => {
     if (!name.trim()) return
     const pkg = packageName.trim()
@@ -706,6 +714,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     removeDiary,
     addWish,
     redeemWish,
+    spendCoins,
     saveQuote,
     removeQuote,
     completeBoredom,

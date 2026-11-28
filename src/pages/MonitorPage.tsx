@@ -54,6 +54,9 @@ function fmtTotal(sec: number): string {
 
 const APP_COLORS = ['#4285F4', '#34A853', '#FBBC05', '#EA4335']
 
+// 每延长 1 分钟限额消耗 2 金币
+const EXTRA_MINUTE_COST = 2
+
 const COMMON_APPS: InstalledApp[] = [
   { name: '王者荣耀', packageName: 'com.tencent.tmgp.sgame' },
   { name: '抖音', packageName: 'com.ss.android.ugc.aweme' },
@@ -243,12 +246,33 @@ function UsageArea({ data, color = '#0B57D0' }: { data: number[]; color?: string
 function CooldownGate({ appName, onConfirm, onCancel }: { appName: string; onConfirm: () => void; onCancel: () => void }) {
   const [left, setLeft] = useState(180)
   const [input, setInput] = useState('')
+  const [paused, setPaused] = useState(false)
+  const windowFocused = useRef(true)
   const [quote] = useState(() => QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)])
   const phrase = '我确认保持克制'
+
   useEffect(() => {
-    const id = setInterval(() => setLeft((l) => (l <= 1 ? 0 : l - 1)), 1000)
-    return () => clearInterval(id)
+    const sync = () => setPaused(document.visibilityState !== 'visible' || !windowFocused.current)
+    const onBlur = () => { windowFocused.current = false; sync() }
+    const onFocus = () => { windowFocused.current = true; sync() }
+    const onVis = () => sync()
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('focus', onFocus)
+    sync()
+    return () => {
+      document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [])
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (!paused) setLeft((l) => (l <= 1 ? 0 : l - 1))
+    }, 1000)
+    return () => clearInterval(id)
+  }, [paused])
   const R = 86
   const C = 2 * Math.PI * R
   const p = left / 180
@@ -269,6 +293,9 @@ function CooldownGate({ appName, onConfirm, onCancel }: { appName: string; onCon
             <span className="tabular" style={{ fontSize: 32, fontWeight: 300, color: '#1F1F1F' }}>{fmtMMSS(left)}</span>
           </div>
         </div>
+        <p className="t-label" style={{ color: paused ? '#B3261E' : '#5F6368' }}>
+          {paused ? '已离开当前页面，倒计时已暂停' : '请保持停留在此页面，切出后台将暂停计时'}
+        </p>
         <p className="t-label" style={{ color: '#5F6368' }}>正在确认修改「{appName}」</p>
         <p className="t-body" style={{ color: '#444746', textAlign: 'center', maxWidth: 280, padding: '0 8px' }}>{quote.text}</p>
 
@@ -448,6 +475,9 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   const {
     monitoredApps,
     usageLogs,
+    coins,
+    spendCoins,
+    showEncouragement,
     addMonitoredApp,
     setLimitEnabled,
     setDailyLimit,
@@ -619,13 +649,25 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     })
     setLimitInput('60')
   }
+  const targetLimit = Math.max(1, Math.round(Number(limitInput) || 0))
+  const extraMinutes = sheetApp && sheetApp.id && targetLimit > sheetApp.dailyLimitMinutes ? targetLimit - sheetApp.dailyLimitMinutes : 0
+  const coinCost = extraMinutes * EXTRA_MINUTE_COST
+
   const saveLimit = () => {
     if (!sheetApp || !limitInput.trim()) return
-    const target = Math.max(1, Math.round(Number(limitInput)))
+    if (extraMinutes > 0) {
+      if (coins < coinCost) return
+      if (spendCoins(coinCost)) {
+        setDailyLimit(sheetApp.id, targetLimit)
+        showEncouragement({ text: `已消耗 ${coinCost} 金币，延长 ${extraMinutes} 分钟`, source: '限额延长', kind: 'quote' })
+        setSheetApp(null)
+      }
+      return
+    }
     if (sheetApp.id) {
-      setDailyLimit(sheetApp.id, target)
+      setDailyLimit(sheetApp.id, targetLimit)
     } else {
-      addMonitoredApp(sheetApp.name, sheetApp.packageName, target, sheetApp.iconUrl)
+      addMonitoredApp(sheetApp.name, sheetApp.packageName, targetLimit, sheetApp.iconUrl)
     }
     setSheetApp(null)
   }
@@ -928,12 +970,23 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
               />
               <button
                 onClick={saveLimit}
+                disabled={extraMinutes > 0 && coins < coinCost}
                 className="t-label"
-                style={{ padding: '0 18px', height: 44, borderRadius: 22, background: '#0B57D0', color: '#FFFFFF', fontWeight: 600, whiteSpace: 'nowrap' }}
+                style={{
+                  padding: '0 18px', height: 44, borderRadius: 22, fontWeight: 600, whiteSpace: 'nowrap',
+                  background: extraMinutes > 0 && coins < coinCost ? '#F1F3F4' : '#0B57D0',
+                  color: extraMinutes > 0 && coins < coinCost ? '#9AA0A6' : '#FFFFFF',
+                }}
               >
-                保存时间
+                {extraMinutes > 0 ? (coins < coinCost ? '金币不足' : `花 ${coinCost} 金币延长`) : '保存时间'}
               </button>
             </div>
+
+            {extraMinutes > 0 && (
+              <p className="t-small" style={{ color: '#5F6368', marginBottom: 8 }}>
+                延长 {extraMinutes} 分钟需消耗 {coinCost} 金币（当前持有 {coins} 金币）
+              </p>
+            )}
 
             {sheetApp.id ? (
               <>
