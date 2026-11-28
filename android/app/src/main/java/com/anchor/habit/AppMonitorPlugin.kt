@@ -28,7 +28,7 @@ import org.json.JSONObject
 class AppMonitorPlugin : Plugin() {
 
     @PluginMethod
-    fun checkPermissions(call: PluginCall) {
+    override fun checkPermissions(call: PluginCall) {
         val ret = JSObject()
         ret.put("usage", hasUsageAccess())
         ret.put("overlay", Settings.canDrawOverlays(context))
@@ -46,7 +46,7 @@ class AppMonitorPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun requestPermissions(call: PluginCall) {
+    override fun requestPermissions(call: PluginCall) {
         try {
             when {
                 !hasUsageAccess() ->
@@ -131,8 +131,10 @@ class AppMonitorPlugin : Plugin() {
         try {
             val intent = Intent(context, AppMonitorService::class.java)
             intent.action = AppMonitorService.ACTION_START
-            intent.putExtra("rules", call.getArray("rules").toString())
-            intent.putExtra("quote", call.getString("quote", "你在每一个有意识的决定中变得更加有意图。"))
+            val rulesJson = call.getArray("rules")?.toString() ?: "[]"
+            val quote = call.getString("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
+            intent.putExtra("rules", rulesJson)
+            intent.putExtra("quote", quote)
             ContextCompat.startForegroundService(context, intent)
             call.resolve()
         } catch (e: Exception) {
@@ -143,8 +145,8 @@ class AppMonitorPlugin : Plugin() {
     @PluginMethod
     fun syncBlockingRules(call: PluginCall) {
         try {
-            val rulesJson = call.getArray("rules").toString()
-            val quote = call.getString("quote", "你在每一个有意识的决定中变得更加有意图。")
+            val rulesJson = call.getArray("rules")?.toString() ?: "[]"
+            val quote = call.getString("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
             // 先落盘，让无障碍服务/守护服务立即读取
             RulesStore.save(context, rulesJson, quote)
             val intent = Intent(context, AppMonitorService::class.java)
