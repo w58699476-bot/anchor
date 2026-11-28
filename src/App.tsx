@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { CalendarDays, Menu, PenLine, Settings, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useApp } from './store'
+import { useApp, SUPPORTED_BLOCK_APPS } from './store'
 import { isNative, startMonitoring, syncBlockingRules } from './nativeMonitor'
 import type { BlockingRule } from './nativeMonitor'
 import { QUOTE_LIBRARY } from './data'
@@ -30,7 +30,7 @@ const TABS: { id: PageId; label: string; icon: LucideIcon }[] = [
 ]
 
 export default function App() {
-  const { settings, monitoredApps, setNativeStatus } = useApp()
+  const { settings, monitoredApps, blockFlags, setNativeStatus } = useApp()
   const [page, setPage] = useState<PageId>('today')
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -40,13 +40,28 @@ export default function App() {
   const quoteRef = useRef(QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)]?.text ?? '你在每一个有意识的决定中变得更加有意图。')
   useEffect(() => {
     if (!isNative()) return
-    const rules: BlockingRule[] = monitoredApps.map((a) => ({
-      packageName: a.packageName,
-      name: a.name,
-      limitSeconds: a.dailyLimitMinutes * 60,
-      limitEnabled: a.limitEnabled,
-      blocks: Object.fromEntries(a.blockRules.filter((r) => r.feature).map((r) => [r.feature as string, r.enabled])),
-    }))
+    const supportedPkgs = new Set(SUPPORTED_BLOCK_APPS.map((a) => a.packageName))
+    const rules: BlockingRule[] = SUPPORTED_BLOCK_APPS.map((app) => {
+      const monitored = monitoredApps.find((a) => a.packageName === app.packageName)
+      return {
+        packageName: app.packageName,
+        name: app.name,
+        limitSeconds: monitored ? monitored.dailyLimitMinutes * 60 : 0,
+        limitEnabled: monitored ? monitored.limitEnabled : false,
+        blocks: Object.fromEntries(app.rules.map((r) => [r.feature, !!blockFlags[r.feature]])),
+      }
+    })
+    monitoredApps.forEach((a) => {
+      if (!supportedPkgs.has(a.packageName)) {
+        rules.push({
+          packageName: a.packageName,
+          name: a.name,
+          limitSeconds: a.dailyLimitMinutes * 60,
+          limitEnabled: a.limitEnabled,
+          blocks: {},
+        })
+      }
+    })
     const enabledCount = monitoredApps.filter((a) => a.limitEnabled).length
     const run = async () => {
       try {
@@ -58,7 +73,7 @@ export default function App() {
       }
     }
     run()
-  }, [monitoredApps, setNativeStatus])
+  }, [monitoredApps, blockFlags, setNativeStatus])
 
   const navigate = (target: string) => {
     setMenuOpen(false)

@@ -101,6 +101,7 @@ interface PersistedState {
   focusMinutes: number
   monitoredApps: MonitoredApp[]
   usageLogs: UsageLog[]
+  blockFlags: Record<string, boolean>
 }
 
 function seedTasks(): Task[] {
@@ -113,75 +114,29 @@ function seedTasks(): Task[] {
   ]
 }
 
-const DEFAULT_MONITORED_APPS: MonitoredApp[] = [
+// 旧版内置占位应用的 ID，加载缓存时过滤移除
+const LEGACY_PLACEHOLDER_IDS = ['app-wangzhe', 'app-douyin', 'app-bilibili', 'app-wechat', 'app-xhs']
+
+export interface SupportedBlockApp {
+  packageName: string
+  name: string
+  rules: { feature: string; label: string }[]
+}
+
+// 「应用内阻止」独立支持的 4 款软件，不依赖「使用限制」列表
+export const SUPPORTED_BLOCK_APPS: SupportedBlockApp[] = [
+  { packageName: 'com.ss.android.ugc.aweme', name: '抖音', rules: [{ feature: 'douyin.liveShop', label: '屏蔽直播/商城' }] },
+  { packageName: 'tv.danmaku.bili', name: 'B站', rules: [{ feature: 'bilibili.feed', label: '屏蔽首页推荐/热门' }] },
   {
-    id: 'app-wangzhe',
-    name: '王者荣耀',
-    packageName: 'com.tencent.tmgp.sgame',
-    dailyLimitMinutes: 60,
-    usedSeconds: 15 * 60,
-    limitEnabled: true,
-    timing: false,
-    blockRules: [],
-  },
-  {
-    id: 'app-douyin',
-    name: '抖音',
-    packageName: 'com.ss.android.ugc.aweme',
-    dailyLimitMinutes: 45,
-    usedSeconds: 30 * 60,
-    limitEnabled: true,
-    timing: false,
-    blockRules: [{ id: 'r1', label: '屏蔽直播/商城', enabled: false, feature: 'douyin.liveShop' }],
-  },
-  {
-    id: 'app-bilibili',
-    name: 'B站',
-    packageName: 'tv.danmaku.bili',
-    dailyLimitMinutes: 60,
-    usedSeconds: 20 * 60,
-    limitEnabled: false,
-    timing: false,
-    blockRules: [{ id: 'r1', label: '屏蔽首页推荐/热门', enabled: false, feature: 'bilibili.feed' }],
-  },
-  {
-    id: 'app-wechat',
-    name: '微信',
     packageName: 'com.tencent.mm',
-    dailyLimitMinutes: 120,
-    usedSeconds: 40 * 60,
-    limitEnabled: false,
-    timing: false,
-    blockRules: [
-      { id: 'r1', label: '屏蔽朋友圈', enabled: false, feature: 'wechat.moments' },
-      { id: 'r2', label: '屏蔽视频号', enabled: false, feature: 'wechat.channels' },
+    name: '微信',
+    rules: [
+      { feature: 'wechat.moments', label: '屏蔽朋友圈' },
+      { feature: 'wechat.channels', label: '屏蔽视频号' },
     ],
   },
-  {
-    id: 'app-xhs',
-    name: '小红书',
-    packageName: 'com.xingin.xhs',
-    dailyLimitMinutes: 30,
-    usedSeconds: 8 * 60,
-    limitEnabled: false,
-    timing: false,
-    blockRules: [{ id: 'r1', label: '屏蔽发现流', enabled: false, feature: 'xhs.discover' }],
-  },
+  { packageName: 'com.xingin.xhs', name: '小红书', rules: [{ feature: 'xhs.discover', label: '屏蔽发现流' }] },
 ]
-
-const HOUR_PATTERN = [0, 0, 0, 0, 0, 0, 30, 120, 300, 420, 360, 300, 240, 180, 120, 150, 180, 240, 420, 600, 720, 480, 240, 60]
-
-function seedUsageLogs(apps: MonitoredApp[]): UsageLog[] {
-  const logs: UsageLog[] = []
-  apps.forEach((app, ai) => {
-    const mult = [1, 0.75, 0.5][ai % 3]
-    for (let h = 0; h < 24; h++) {
-      const sec = Math.round(HOUR_PATTERN[h] * mult * (0.8 + Math.random() * 0.4))
-      logs.push({ id: uid(), appId: app.id, hour: h, seconds: sec })
-    }
-  })
-  return logs
-}
 
 function defaultPersisted(): PersistedState {
   return {
@@ -198,8 +153,9 @@ function defaultPersisted(): PersistedState {
     studyApps: JSON.parse(JSON.stringify(DEFAULT_STUDY_APPS)),
     customSubjects: [],
     focusMinutes: 0,
-    monitoredApps: JSON.parse(JSON.stringify(DEFAULT_MONITORED_APPS)),
-    usageLogs: seedUsageLogs(DEFAULT_MONITORED_APPS),
+    monitoredApps: [],
+    usageLogs: [],
+    blockFlags: {},
   }
 }
 
@@ -221,8 +177,9 @@ function load(): PersistedState {
       studyApps: parsed.studyApps ?? base.studyApps,
       customSubjects: parsed.customSubjects ?? base.customSubjects,
       focusMinutes: parsed.focusMinutes ?? base.focusMinutes,
-      monitoredApps: parsed.monitoredApps ?? base.monitoredApps,
+      monitoredApps: (parsed.monitoredApps ?? base.monitoredApps).filter((a) => !LEGACY_PLACEHOLDER_IDS.includes(a.id)),
       usageLogs: parsed.usageLogs ?? base.usageLogs,
+      blockFlags: parsed.blockFlags ?? base.blockFlags,
     }
   } catch {
     return base
@@ -243,6 +200,7 @@ interface AppContextValue {
   focusMinutes: number
   monitoredApps: MonitoredApp[]
   usageLogs: UsageLog[]
+  blockFlags: Record<string, boolean>
   fires: FireEvent[]
   encouragement: Encouragement | null
   nativeStatus: NativeStatus
@@ -284,6 +242,7 @@ interface AppContextValue {
   setTiming: (id: string, timing: boolean) => void
   tickTimingApps: () => void
   setBlockRule: (appId: string, ruleId: string, enabled: boolean) => void
+  setBlockFlag: (feature: string, enabled: boolean) => void
   removeMonitoredApp: (id: string) => void
   setAppIconUrl: (id: string, iconUrl: string) => void
   syncNativeUsage: (stats: { packageName: string; seconds: number; buckets?: number[] }[]) => void
@@ -552,23 +511,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addMonitoredApp = (name: string, packageName: string, dailyLimitMinutes: number, iconUrl?: string) => {
     if (!name.trim()) return
-    setState((s) => ({
-      ...s,
-      monitoredApps: [
-        ...s.monitoredApps,
-        {
-          id: uid(),
-          name: name.trim(),
-          packageName: packageName.trim(),
-          iconUrl: iconUrl || undefined,
-          dailyLimitMinutes: Math.max(1, Math.round(dailyLimitMinutes) || 30),
-          usedSeconds: 0,
-          limitEnabled: true,
-          timing: false,
-          blockRules: [],
-        },
-      ],
-    }))
+    const pkg = packageName.trim()
+    const minutes = Math.max(1, Math.round(dailyLimitMinutes) || 30)
+    setState((s) => {
+      const existing = s.monitoredApps.find((a) => a.packageName === pkg)
+      if (existing) {
+        return {
+          ...s,
+          monitoredApps: s.monitoredApps.map((a) =>
+            a.packageName === pkg
+              ? { ...a, name: name.trim(), dailyLimitMinutes: minutes, iconUrl: iconUrl || a.iconUrl, limitEnabled: true }
+              : a,
+          ),
+        }
+      }
+      return {
+        ...s,
+        monitoredApps: [
+          ...s.monitoredApps,
+          {
+            id: uid(),
+            name: name.trim(),
+            packageName: pkg,
+            iconUrl: iconUrl || undefined,
+            dailyLimitMinutes: minutes,
+            usedSeconds: 0,
+            limitEnabled: true,
+            timing: false,
+            blockRules: [],
+          },
+        ],
+      }
+    })
   }
 
   const setLimitEnabled = (id: string, enabled: boolean) =>
@@ -601,6 +575,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         a.id === appId ? { ...a, blockRules: a.blockRules.map((r) => (r.id === ruleId ? { ...r, enabled } : r)) } : a,
       ),
     }))
+
+  const setBlockFlag = (feature: string, enabled: boolean) =>
+    setState((s) => ({ ...s, blockFlags: { ...s.blockFlags, [feature]: enabled } }))
 
   const removeMonitoredApp = (id: string) =>
     setState((s) => ({ ...s, monitoredApps: s.monitoredApps.filter((a) => a.id !== id) }))
@@ -738,6 +715,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTiming,
     tickTimingApps,
     setBlockRule,
+    setBlockFlag,
     removeMonitoredApp,
     setAppIconUrl,
     syncNativeUsage,

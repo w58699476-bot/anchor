@@ -22,9 +22,9 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { BlockRule, MonitoredApp } from '../types'
+import type { MonitoredApp } from '../types'
 import { QUOTE_LIBRARY } from '../data'
-import { useApp } from '../store'
+import { useApp, SUPPORTED_BLOCK_APPS } from '../store'
 import { AppAvatar } from '../components/AppAvatar'
 import {
   checkAllPermissions,
@@ -36,7 +36,7 @@ import {
   openOverlaySettings,
   openUsageAccessSettings,
 } from '../nativeMonitor'
-import type { InstalledApp, NativePermissionStatus } from '../nativeMonitor'
+import type { InstalledApp, NativePermissionStatus, NativeUsageStat } from '../nativeMonitor'
 
 /* ---------------- helpers ---------------- */
 function fmtMMSS(sec: number): string {
@@ -87,7 +87,7 @@ const CATEGORY_LABEL: Record<Category | 'all', string> = {
   learn: '学习工具',
 }
 
-function appCategory(app: MonitoredApp): Category {
+function appCategory(app: { packageName: string; name: string }): Category {
   const pkg = app.packageName.toLowerCase()
   const name = app.name
   if (pkg.includes('sgame') || pkg.includes('game') || name.includes('王者') || name.includes('游戏')) return 'game'
@@ -446,11 +446,12 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     setDailyLimit,
     setTiming,
     tickTimingApps,
-    setBlockRule,
     removeMonitoredApp,
     syncNativeUsage,
     nativeStatus,
     setNativeStatus,
+    blockFlags,
+    setBlockFlag,
   } = useApp()
 
   const [tab, setTab] = useState<'stats' | 'limits' | 'blocks'>('stats')
@@ -470,6 +471,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   const [searchQuery, setSearchQuery] = useState('')
   const [addDuration, setAddDuration] = useState(30)
   const [a11yDialog, setA11yDialog] = useState(false)
+  const [usageStats, setUsageStats] = useState<NativeUsageStat[]>([])
 
   useEffect(() => {
     const id = setInterval(tickTimingApps, 1000)
@@ -483,13 +485,25 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     setNative(n)
     if (!n) return
     let cancelled = false
+    const loadInstalled = async () => {
+      try {
+        const apps = await getInstalledApps()
+        if (!cancelled) setInstalledApps(apps)
+      } catch {
+        /* ignore */
+      }
+    }
+    loadInstalled()
     const refresh = async () => {
       try {
         const p = await checkAllPermissions()
         if (!cancelled) setPerms(p)
         if (p.usageAccess) {
           const stats = await getTodayUsageStats()
-          if (!cancelled && stats.length) syncNativeUsage(stats)
+          if (!cancelled) {
+            setUsageStats(stats)
+            if (stats.length) syncNativeUsage(stats)
+          }
         }
       } catch (e) {
         if (!cancelled) setNativeStatus({ connected: false, error: e instanceof Error ? e.message : String(e) })
@@ -523,25 +537,48 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     }
   }, [monitoredApps, native, onShowBlock])
 
-  const totalUsed = monitoredApps.reduce((s, a) => s + a.usedSeconds, 0)
+  const statsActive = native && usageStats.length > 0
+  const nameOf = (pkg: string) => installedApps.find((a) => a.packageName === pkg)?.name ?? pkg
+  const totalUsed = statsActive
+    ? usageStats.reduce((s, x) => s + x.seconds, 0)
+    : monitoredApps.reduce((s, a) => s + a.usedSeconds, 0)
   const dayLabel = ['前天', '昨天', '今天'][dayOffset + 2]
   const categoryLabel = CATEGORY_LABEL[category]
-  const chartData = (() => {
-    const arr = new Array(24).fill(0)
-    const ids = new Set(
-      category === 'all'
-        ? monitoredApps.map((a) => a.id)
-        : monitoredApps.filter((a) => appCategory(a) === category).map((a) => a.id),
-    )
-    usageLogs.forEach((l) => {
-      if (ids.has(l.appId) && l.hour >= 0 && l.hour < 24) arr[l.hour] += l.seconds
-    })
-    return arr
-  })()
-  const categoryTotals = CATEGORY_ORDER.map((cat) => ({
-    cat,
-    seconds: monitoredApps.filter((a) => appCategory(a) === cat).reduce((s, a) => s + a.usedSeconds, 0),
-  }))
+  const chartData = statsActive
+    ? (() => {
+        const arr = new Array(24).fill(0)
+        const rows = usageStats.filter((s) => category === 'all' || appCategory({ packageName: s.packageName, name: nameOf(s.packageName) }) === category)
+        rows.forEach((s) => {
+          if (!Array.isArray(s.buckets) || s.buckets.length !== 12) return
+          s.buckets.forEach((sec, bi) => {
+            const half = Math.round(sec / 2)
+            arr[bi * 2] += half
+            arr[bi * 2 + 1] += sec - half
+          })
+        })
+        return arr
+      })()
+    : (() => {
+        const arr = new Array(24).fill(0)
+        const ids = new Set(
+          category === 'all'
+            ? monitoredApps.map((a) => a.id)
+            : monitoredApps.filter((a) => appCategory(a) === category).map((a) => a.id),
+        )
+        usageLogs.forEach((l) => {
+          if (ids.has(l.appId) && l.hour >= 0 && l.hour < 24) arr[l.hour] += l.seconds
+        })
+        return arr
+      })()
+  const categoryTotals = statsActive
+    ? CATEGORY_ORDER.map((cat) => ({
+        cat,
+        seconds: usageStats.filter((s) => appCategory({ packageName: s.packageName, name: nameOf(s.packageName) }) === cat).reduce((sum, s) => sum + s.seconds, 0),
+      }))
+    : CATEGORY_ORDER.map((cat) => ({
+        cat,
+        seconds: monitoredApps.filter((a) => appCategory(a) === cat).reduce((s, a) => s + a.usedSeconds, 0),
+      }))
 
   const requestDisable = (a: MonitoredApp) => setCooldown({ appName: a.name, action: () => setLimitEnabled(a.id, false) })
   const requestDelete = (a: MonitoredApp) => {
@@ -552,18 +589,36 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     setSheetApp(a)
     setLimitInput(String(a.dailyLimitMinutes))
   }
+  const openSheetForPackage = (pkg: string) => {
+    const existing = monitoredApps.find((a) => a.packageName === pkg)
+    if (existing) {
+      openSheet(existing)
+      return
+    }
+    const info = installedApps.find((a) => a.packageName === pkg)
+    const stat = usageStats.find((s) => s.packageName === pkg)
+    setSheetApp({
+      id: '',
+      name: info?.name ?? pkg,
+      packageName: pkg,
+      iconUrl: info?.iconUrl,
+      dailyLimitMinutes: 60,
+      usedSeconds: stat?.seconds ?? 0,
+      limitEnabled: true,
+      timing: false,
+      blockRules: [],
+    })
+    setLimitInput('60')
+  }
   const saveLimit = () => {
     if (!sheetApp || !limitInput.trim()) return
     const target = Math.max(1, Math.round(Number(limitInput)))
-    if (!sheetApp.limitEnabled || target <= sheetApp.dailyLimitMinutes) {
+    if (sheetApp.id) {
       setDailyLimit(sheetApp.id, target)
-      setSheetApp(null)
     } else {
-      const appId = sheetApp.id
-      const appName = sheetApp.name
-      setSheetApp(null)
-      setCooldown({ appName, action: () => setDailyLimit(appId, target) })
+      addMonitoredApp(sheetApp.name, sheetApp.packageName, target, sheetApp.iconUrl)
     }
+    setSheetApp(null)
   }
 
   const openAddSheet = async () => {
@@ -588,8 +643,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     setSearchQuery('')
   }
 
-  const toggleBlockRule = (a: MonitoredApp, r: BlockRule, v: boolean) => {
-    setBlockRule(a.id, r.id, v)
+  const toggleBlockFlag = (feature: string, v: boolean) => {
+    setBlockFlag(feature, v)
     if (v && native && perms && !perms.accessibility) setA11yDialog(true)
   }
 
@@ -601,8 +656,20 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
       return next
     })
 
-  const sortedApps = [...monitoredApps].sort((a, b) => b.usedSeconds - a.usedSeconds)
-  const visibleApps = hideZero ? sortedApps.filter((a) => a.usedSeconds > 0) : sortedApps
+  const statsRows = statsActive
+    ? usageStats
+        .filter((s) => s.seconds > 0)
+        .sort((a, b) => b.seconds - a.seconds)
+        .map((s) => ({
+          packageName: s.packageName,
+          name: nameOf(s.packageName),
+          iconUrl: installedApps.find((a) => a.packageName === s.packageName)?.iconUrl,
+          seconds: s.seconds,
+        }))
+    : [...monitoredApps]
+        .sort((a, b) => b.usedSeconds - a.usedSeconds)
+        .map((a) => ({ packageName: a.packageName, name: a.name, iconUrl: a.iconUrl, seconds: a.usedSeconds }))
+  const visibleRows = hideZero ? statsRows.filter((r) => r.seconds > 0) : statsRows
   const fallbackApps = !(native && perms?.usageAccess && installedApps.length > 0)
   const selectableApps: InstalledApp[] = fallbackApps ? COMMON_APPS : installedApps
   const filteredSelectable = selectableApps.filter((a) => {
@@ -714,19 +781,19 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
 
             {/* ranking（点击行滑出设置/修改每日限额抽屉） */}
             <div className="flex flex-col">
-              {visibleApps.map((a) => {
-                const pct = totalUsed > 0 ? (a.usedSeconds / totalUsed) * 100 : 0
+              {visibleRows.map((r) => {
+                const pct = totalUsed > 0 ? (r.seconds / totalUsed) * 100 : 0
                 return (
-                  <div key={a.id} onClick={() => openSheet(a)} role="button" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 4px', cursor: 'pointer' }}>
-                    <AppAvatar app={a} size={42} />
+                  <div key={r.packageName} onClick={() => openSheetForPackage(r.packageName)} role="button" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 4px', cursor: 'pointer' }}>
+                    <AppAvatar app={{ name: r.name, packageName: r.packageName, iconUrl: r.iconUrl }} size={42} />
                     <div className="min-w-0 flex-1">
-                      <span style={{ fontSize: 15, fontWeight: 500, color: '#1F1F1F' }}>{a.name}</span>
+                      <span style={{ fontSize: 15, fontWeight: 500, color: '#1F1F1F' }}>{r.name}</span>
                       <div style={{ height: 4, borderRadius: 2, background: '#F1F3F4', marginTop: 6, overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${pct}%`, background: '#0B57D0', borderRadius: 2 }} />
                       </div>
                     </div>
                     <div className="text-right" style={{ flexShrink: 0 }}>
-                      <p className="tabular" style={{ fontSize: 14, fontWeight: 500, color: '#1F1F1F', lineHeight: 1.3 }}>{fmtTotal(a.usedSeconds)}</p>
+                      <p className="tabular" style={{ fontSize: 14, fontWeight: 500, color: '#1F1F1F', lineHeight: 1.3 }}>{fmtTotal(r.seconds)}</p>
                       <p className="tabular" style={{ fontSize: 12, color: '#5F6368', lineHeight: 1.4 }}>{pct.toFixed(1)}%</p>
                     </div>
                   </div>
@@ -772,31 +839,29 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
         {/* ---------------- blocks ---------------- */}
         {tab === 'blocks' && (
           <div className="flex flex-col pt-2">
-            {monitoredApps.map((a) => {
-              const open = expanded.has(a.id)
-              const enabledCount = a.blockRules.filter((r) => r.enabled).length
+            {SUPPORTED_BLOCK_APPS.map((app) => {
+              const open = expanded.has(app.packageName)
+              const enabledCount = app.rules.filter((r) => blockFlags[r.feature]).length
+              const info = installedApps.find((a) => a.packageName === app.packageName)
+              const appName = info?.name ?? app.name
               return (
-                <div key={a.id}>
-                  <button onClick={() => toggleExpand(a.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', textAlign: 'left' }}>
-                    <AppAvatar app={a} size={40} />
+                <div key={app.packageName}>
+                  <button onClick={() => toggleExpand(app.packageName)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', textAlign: 'left' }}>
+                    <AppAvatar app={{ name: appName, packageName: app.packageName, iconUrl: info?.iconUrl }} size={40} />
                     <div className="min-w-0 flex-1">
-                      <span className="t-body" style={{ color: '#1F1F1F' }}>{a.name}</span>
+                      <span className="t-body" style={{ color: '#1F1F1F' }}>{appName}</span>
                       <p className="t-label" style={{ color: '#5F6368', marginTop: 2 }}>{enabledCount > 0 ? `已开启 ${enabledCount} 项屏蔽规则` : '未开启屏蔽规则'}</p>
                     </div>
                     <ChevronDown size={18} strokeWidth={1.75} style={{ color: '#5F6368', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
                   </button>
                   {open && (
                     <div className="flex flex-col" style={{ padding: '0 0 6px 52px' }}>
-                      {a.blockRules.length === 0 ? (
-                        <p className="t-label" style={{ color: '#5F6368', padding: '10px 0' }}>该应用暂无细粒度阻止规则</p>
-                      ) : (
-                        a.blockRules.map((r) => (
-                          <div key={r.id} className="flex items-center justify-between" style={{ padding: '12px 0' }}>
-                            <span className="t-body" style={{ color: '#1F1F1F' }}>{r.label}</span>
-                            <Switch on={r.enabled} onChange={(v) => toggleBlockRule(a, r, v)} />
-                          </div>
-                        ))
-                      )}
+                      {app.rules.map((r) => (
+                        <div key={r.feature} className="flex items-center justify-between" style={{ padding: '12px 0' }}>
+                          <span className="t-body" style={{ color: '#1F1F1F' }}>{r.label}</span>
+                          <Switch on={!!blockFlags[r.feature]} onChange={(v) => toggleBlockFlag(r.feature, v)} />
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -860,8 +925,12 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
               </button>
             </div>
 
-            <SheetItem icon={Eye} label="预览超限拦截效果" onClick={() => { onShowBlock(sheetApp); setSheetApp(null) }} />
-            <SheetItem icon={Trash2} label="删除此限制" danger onClick={() => { requestDelete(sheetApp); setSheetApp(null) }} />
+            {sheetApp.id ? (
+              <>
+                <SheetItem icon={Eye} label="预览超限拦截效果" onClick={() => { onShowBlock(sheetApp); setSheetApp(null) }} />
+                <SheetItem icon={Trash2} label="删除此限制" danger onClick={() => { requestDelete(sheetApp); setSheetApp(null) }} />
+              </>
+            ) : null}
           </div>
         )}
       </BottomSheet>
