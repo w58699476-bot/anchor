@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { CalendarDays, Menu, PenLine, Settings, TrendingUp } from 'lucide-react'
+import React, { Component, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, CalendarDays, Menu, PenLine, Settings, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useApp, SUPPORTED_BLOCK_APPS } from './store'
 import { isNative, startMonitoring, syncBlockingRules } from './nativeMonitor'
@@ -28,6 +28,36 @@ const TABS: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'growth', label: '复利成长', icon: TrendingUp },
   { id: 'settings', label: '设置', icon: Settings },
 ]
+
+class OverlayErrorBoundary extends Component<{ onExit: () => void; children: React.ReactNode }, { error: Error | null }> {
+  constructor(props: { onExit: () => void; children: React.ReactNode }) {
+    super(props)
+    this.state = { error: null }
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { error }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#FFFFFF', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px', borderBottom: '1px solid #F1F3F4' }}>
+            <button onClick={this.props.onExit} aria-label="返回" style={{ width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1F1F1F' }}>
+              <ArrowLeft size={20} strokeWidth={1.75} />
+            </button>
+            <span style={{ fontSize: 'var(--fs-card)', color: '#1F1F1F', fontWeight: 500 }}>出错了</span>
+          </div>
+          <div className="page-body no-scroll" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24, flex: 1 }}>
+            <p className="t-card" style={{ color: '#1F1F1F', textAlign: 'center' }}>页面渲染遇到问题</p>
+            <p className="t-small" style={{ color: '#5F6368', textAlign: 'center', wordBreak: 'break-word' }}>{this.state.error.message || String(this.state.error)}</p>
+            <button onClick={this.props.onExit} style={{ height: 48, padding: '0 24px', borderRadius: 24, background: '#0B57D0', color: '#FFFFFF', fontWeight: 600 }}>返回首页</button>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
 
 export default function App() {
   const { settings, monitoredApps, blockFlags, setNativeStatus } = useApp()
@@ -74,6 +104,30 @@ export default function App() {
     }
     run()
   }, [monitoredApps, blockFlags, setNativeStatus])
+
+  // 系统返回键 / 侧滑手势：优先逐层关闭浮层，而不是卡死或直接退出
+  useEffect(() => {
+    const handleBack = () => {
+      if (blockedApp) {
+        setBlockedApp(null)
+        return
+      }
+      if (menuOpen) {
+        setMenuOpen(false)
+        return
+      }
+      if (overlay) {
+        setOverlay(null)
+        return
+      }
+    }
+    document.addEventListener('backbutton', handleBack as EventListener)
+    window.addEventListener('popstate', handleBack)
+    return () => {
+      document.removeEventListener('backbutton', handleBack as EventListener)
+      window.removeEventListener('popstate', handleBack)
+    }
+  }, [blockedApp, menuOpen, overlay])
 
   const navigate = (target: string) => {
     setMenuOpen(false)
@@ -145,17 +199,19 @@ export default function App() {
 
       {/* full-screen overlay pages */}
       {overlay && (
-        <div className="overlay-shell">
-          {overlay === 'study' && <StudyPage onBack={() => setOverlay(null)} />}
-          {overlay === 'todos' && <TodosPage onBack={() => setOverlay(null)} />}
-          {overlay === 'diary' && <DiaryPage onBack={() => setOverlay(null)} />}
-          {overlay === 'quotes' && <QuotesPage onBack={() => setOverlay(null)} />}
-          {overlay === 'memos' && <MemosPage onBack={() => setOverlay(null)} />}
-          {overlay === 'boredom' && <BoredomPage onBack={() => setOverlay(null)} />}
-          {overlay === 'finance' && <FinancePage onBack={() => setOverlay(null)} />}
-          {overlay === 'bank' && <BankPage onBack={() => setOverlay(null)} />}
-          {overlay === 'monitor' && <MonitorPage onBack={() => setOverlay(null)} onShowBlock={(app) => setBlockedApp(app)} />}
-        </div>
+        <OverlayErrorBoundary onExit={() => { setOverlay(null); setPage('today') }}>
+          <div className="overlay-shell">
+            {overlay === 'study' && <StudyPage onBack={() => setOverlay(null)} />}
+            {overlay === 'todos' && <TodosPage onBack={() => setOverlay(null)} />}
+            {overlay === 'diary' && <DiaryPage onBack={() => setOverlay(null)} />}
+            {overlay === 'quotes' && <QuotesPage onBack={() => setOverlay(null)} />}
+            {overlay === 'memos' && <MemosPage onBack={() => setOverlay(null)} />}
+            {overlay === 'boredom' && <BoredomPage onBack={() => setOverlay(null)} />}
+            {overlay === 'finance' && <FinancePage onBack={() => setOverlay(null)} />}
+            {overlay === 'bank' && <BankPage onBack={() => setOverlay(null)} />}
+            {overlay === 'monitor' && <MonitorPage onBack={() => setOverlay(null)} onShowBlock={(app) => setBlockedApp(app)} />}
+          </div>
+        </OverlayErrorBoundary>
       )}
 
       {blockedApp && (

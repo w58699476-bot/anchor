@@ -117,8 +117,9 @@ function StatsChart({ data, mode }: { data: number[]; mode: 'bar' | 'curve' }) {
   const W = 320
   const H = 160
   const base = H - 18
-  const max = Math.max(...data, 1)
-  const peakIdx = data.indexOf(max)
+  const rawMax = Math.max(...data, 0)
+  const max = Math.max(rawMax, 1)
+  const peakIdx = rawMax > 0 ? data.indexOf(rawMax) : -1
   const pts = data.map((v, i) => ({ x: (i / (data.length - 1)) * W, y: base - (v / max) * (base - 14) }))
   const curve = smoothPath(pts)
   const area = `${curve} L${W},${base} L0,${base} Z`
@@ -149,7 +150,7 @@ function StatsChart({ data, mode }: { data: number[]; mode: 'bar' | 'curve' }) {
           return <rect key={i} x={x} y={y} width={bw} height={h} rx={3.5} fill="#0B57D0" opacity={i === peakIdx ? 1 : 0.7} />
         })
       )}
-      {max > 0 && (
+      {peakIdx >= 0 && pts[peakIdx] && (
         <text x={pts[peakIdx].x} y={pts[peakIdx].y - 8} fontSize={11} fill="#5F6368" textAnchor="middle" className="tabular">
           {Math.round(data[peakIdx] / 60)}分
         </text>

@@ -45,21 +45,23 @@ function hash(s: string): number {
 export function AppAvatar({ app, size = 42 }: { app: AppAvatarSource; size?: number }) {
   const radius = Math.max(8, Math.round(size * 0.285))
   const border = '1px solid rgba(0,0,0,0.06)'
+  const name = String(app?.name || app?.packageName || '?')
+  const pkg = String(app?.packageName || app?.name || '')
 
-  if (app.iconUrl) {
+  if (app?.iconUrl) {
     return (
       <img
         src={app.iconUrl}
-        alt={app.name}
+        alt={name}
         style={{ width: size, height: size, borderRadius: radius, border, objectFit: 'cover', flexShrink: 0 }}
       />
     )
   }
 
-  const brand = findBrand(app.name, app.packageName)
-  const bg = brand ? brand.bg : PASTEL[hash(app.name) % PASTEL.length]
+  const brand = findBrand(name, pkg)
+  const bg = brand ? brand.bg : PASTEL[hash(name) % PASTEL.length]
   const fg = brand ? brand.fg : '#444746'
-  const glyph = brand ? brand.glyph : app.name.slice(0, 1)
+  const glyph = brand ? brand.glyph : name.slice(0, 1)
   const fontSize = glyph.length > 2 ? Math.round(size * 0.2) : Math.round(size * 0.4)
 
   return (
