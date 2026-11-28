@@ -11,7 +11,7 @@ dist/
 .DS_Store
 
 # dev artifacts (temporary files generated during development)
-review.txt
+review*.txt
 shot*.png
 shot*.jpg
 .run/
