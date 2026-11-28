@@ -612,7 +612,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState((s) => {
       const apps = s.monitoredApps.map((a) => {
         const st = stats.find((x) => x.packageName === a.packageName)
-        return st ? { ...a, usedSeconds: st.seconds } : a
+        return { ...a, usedSeconds: st ? st.seconds : 0 }
       })
       let usageLogs = s.usageLogs
       const statsWithBuckets = stats.filter((x) => Array.isArray(x.buckets) && x.buckets.length === 12)

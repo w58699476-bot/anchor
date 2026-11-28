@@ -57,6 +57,7 @@ object UsageEngine {
             ?: return TodayReport(emptyMap(), null)
         val sessions = HashMap<String, AppSession>()
         var activePkg: String? = null
+        var activeClass: String? = null
         var activeStart = 0L
 
         fun accumulate(pkg: String, startTs: Long, endTs: Long) {
@@ -82,13 +83,20 @@ object UsageEngine {
                     if (cur != null && cur != pkg && e.timeStamp > activeStart) {
                         accumulate(cur, activeStart, e.timeStamp)
                     }
+                    if (activePkg != pkg) {
+                        activeStart = e.timeStamp
+                    }
                     activePkg = pkg
-                    activeStart = e.timeStamp
+                    activeClass = e.className?.toString()
                 }
                 UsageEvents.Event.ACTIVITY_PAUSED -> {
-                    if (activePkg == pkg && e.timeStamp > activeStart) {
+                    val cls = e.className?.toString()
+                    if (activePkg == pkg && e.timeStamp > activeStart &&
+                        (cls == null || activeClass == null || cls == activeClass)
+                    ) {
                         accumulate(pkg, activeStart, e.timeStamp)
                         activePkg = null
+                        activeClass = null
                     }
                 }
                 else -> Unit

@@ -62,8 +62,9 @@ class AppMonitorService : Service() {
     }
 
     private fun saveRules(intent: Intent?) {
-        val rules = intent?.getStringExtra("rules") ?: "[]"
-        val quote = intent?.getStringExtra("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
+        if (intent?.hasExtra("rules") != true) return
+        val rules = intent.getStringExtra("rules") ?: "[]"
+        val quote = intent.getStringExtra("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
         RulesStore.save(this, rules, quote)
     }
 
@@ -171,6 +172,7 @@ class AppMonitorService : Service() {
     private fun hideOverlay() {
         overlay?.let { runCatching { windowManager.removeView(it) } }
         overlay = null
+        BlockActivity.instance?.finish()
     }
 
     private fun launchBlockActivity(pkg: String, name: String, quote: String) {

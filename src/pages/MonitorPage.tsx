@@ -603,7 +603,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
 
   const sortedApps = [...monitoredApps].sort((a, b) => b.usedSeconds - a.usedSeconds)
   const visibleApps = hideZero ? sortedApps.filter((a) => a.usedSeconds > 0) : sortedApps
-  const selectableApps: InstalledApp[] = native && perms?.usageAccess ? installedApps : COMMON_APPS
+  const fallbackApps = !(native && perms?.usageAccess && installedApps.length > 0)
+  const selectableApps: InstalledApp[] = fallbackApps ? COMMON_APPS : installedApps
   const filteredSelectable = selectableApps.filter((a) => {
     const q = searchQuery.trim().toLowerCase()
     return !q || a.name.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
@@ -885,8 +886,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
 
         <input className="capsule-input" style={{ height: 40, marginBottom: 8 }} placeholder="搜索应用" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
 
-        {native && !perms?.usageAccess && (
-          <p className="t-small" style={{ color: '#8D5B00', marginBottom: 6 }}>未授权使用情况访问，展示内置常用应用</p>
+        {native && fallbackApps && (
+          <p className="t-small" style={{ color: '#8D5B00', marginBottom: 6 }}>未授权使用情况访问或未读取到应用，展示内置常用应用</p>
         )}
 
         <div className="no-scroll flex flex-col" style={{ maxHeight: 260, overflowY: 'auto' }}>
