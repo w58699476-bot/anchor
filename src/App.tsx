@@ -161,11 +161,7 @@ export default function App() {
       {blockedApp && (
         <BlockOverlay
           app={blockedApp}
-          onClose={() => {
-            setBlockedApp(null)
-            setOverlay(null)
-            setPage('today')
-          }}
+          onClose={() => setBlockedApp(null)}
         />
       )}
 

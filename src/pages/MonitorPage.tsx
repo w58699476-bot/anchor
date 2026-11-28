@@ -314,7 +314,13 @@ export function BlockOverlay({ app, onClose }: { app: MonitoredApp; onClose: () 
 
   return (
     <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 75, background: '#FFFFFF', display: 'flex', flexDirection: 'column' }}>
-      <div className="page-body no-scroll" style={{ display: 'flex', flexDirection: 'column', paddingTop: 48, gap: 20 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px', borderBottom: '1px solid #F1F3F4' }}>
+        <button onClick={onClose} aria-label="返回" style={{ width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1F1F1F' }}>
+          <ArrowLeft size={20} strokeWidth={1.75} />
+        </button>
+        <span style={{ fontSize: 'var(--fs-card)', color: '#1F1F1F', fontWeight: 500 }}>拦截效果预览</span>
+      </div>
+      <div className="page-body no-scroll" style={{ display: 'flex', flexDirection: 'column', paddingTop: 24, gap: 20 }}>
         <div className="flex flex-col items-center gap-3">
           <AppAvatar app={app} size={64} />
           <p className="t-h1" style={{ color: '#1F1F1F', fontWeight: 400 }}>「{app.name}」已暂停</p>
@@ -373,7 +379,7 @@ function SetupWizard({ perms }: { perms: NativePermissionStatus }) {
     { key: 'usageAccess' as const, label: '使用情况访问', desc: '统计应用真实使用时长', done: perms.usageAccess, onOpen: openUsageAccessSettings },
     { key: 'overlay' as const, label: '悬浮窗权限', desc: '超限时全屏拦截', done: perms.overlay, onOpen: openOverlaySettings },
     { key: 'accessibility' as const, label: '无障碍服务', desc: '应用内阻止干扰模块', done: perms.accessibility, onOpen: openAccessibilitySettings },
-    { key: 'batteryOptimization' as const, label: '电池无限制', desc: '守护服务常驻不中断 · 小米/华为请在应用信息中顺手开启「自启动」与「后台弹出界面」', done: perms.batteryOptimization, onOpen: openAppDetailsSettings },
+    { key: 'batteryOptimization' as const, label: '电池无限制', desc: '守护服务常驻不中断 · 请在应用信息中开启「允许后台运行 / 自启动」与「后台弹出界面」', done: perms.batteryOptimization, onOpen: openAppDetailsSettings },
   ]
   const done = items.filter((i) => i.done).length
   if (done === items.length) return null
