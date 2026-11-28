@@ -7,6 +7,7 @@ import type {
   FireEvent,
   Memo,
   MonitoredApp,
+  NativeStatus,
   Quote,
   Settings,
   Task,
@@ -244,6 +245,8 @@ interface AppContextValue {
   usageLogs: UsageLog[]
   fires: FireEvent[]
   encouragement: Encouragement | null
+  nativeStatus: NativeStatus
+  setNativeStatus: (patch: Partial<NativeStatus>) => void
 
   updateSettings: (patch: Partial<Settings>) => void
   addTask: (data: Omit<Task, 'id' | 'done' | 'doneDays' | 'lastDoneAt' | 'createdAt'>) => void
@@ -303,6 +306,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(() => load())
   const [fires, setFires] = useState<FireEvent[]>([])
   const [encouragement, setEncouragement] = useState<Encouragement | null>(null)
+  const [nativeStatus, setNativeStatusState] = useState<NativeStatus>({ connected: false, error: null, syncedCount: 0 })
+
+  const setNativeStatus = useCallback((patch: Partial<NativeStatus>) => setNativeStatusState((s) => ({ ...s, ...patch })), [])
 
   useEffect(() => {
     try {
@@ -698,6 +704,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ...state,
     fires,
     encouragement,
+    nativeStatus,
+    setNativeStatus,
     updateSettings,
     addTask,
     updateTask,

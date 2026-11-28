@@ -30,7 +30,7 @@ const TABS: { id: PageId; label: string; icon: LucideIcon }[] = [
 ]
 
 export default function App() {
-  const { settings, monitoredApps } = useApp()
+  const { settings, monitoredApps, setNativeStatus } = useApp()
   const [page, setPage] = useState<PageId>('today')
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -47,9 +47,18 @@ export default function App() {
       limitEnabled: a.limitEnabled,
       blocks: Object.fromEntries(a.blockRules.filter((r) => r.feature).map((r) => [r.feature as string, r.enabled])),
     }))
-    startMonitoring(rules, quoteRef.current).catch(() => {})
-    syncBlockingRules(rules, quoteRef.current).catch(() => {})
-  }, [monitoredApps])
+    const enabledCount = monitoredApps.filter((a) => a.limitEnabled).length
+    const run = async () => {
+      try {
+        await startMonitoring(rules, quoteRef.current)
+        await syncBlockingRules(rules, quoteRef.current)
+        setNativeStatus({ connected: true, error: null, syncedCount: enabledCount })
+      } catch (e) {
+        setNativeStatus({ connected: false, error: e instanceof Error ? e.message : String(e), syncedCount: enabledCount })
+      }
+    }
+    run()
+  }, [monitoredApps, setNativeStatus])
 
   const navigate = (target: string) => {
     setMenuOpen(false)

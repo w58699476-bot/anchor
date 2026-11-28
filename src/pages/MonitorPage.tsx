@@ -449,6 +449,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     setBlockRule,
     removeMonitoredApp,
     syncNativeUsage,
+    nativeStatus,
+    setNativeStatus,
   } = useApp()
 
   const [tab, setTab] = useState<'stats' | 'limits' | 'blocks'>('stats')
@@ -489,8 +491,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
           const stats = await getTodayUsageStats()
           if (!cancelled && stats.length) syncNativeUsage(stats)
         }
-      } catch {
-        /* ignore */
+      } catch (e) {
+        if (!cancelled) setNativeStatus({ connected: false, error: e instanceof Error ? e.message : String(e) })
       }
     }
     const onVis = () => {
@@ -620,6 +622,28 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
       </header>
 
       <div className="page-body no-scroll" style={{ paddingBottom: 96 }}>
+        {/* 原生引擎状态指示条 */}
+        {native &&
+          (nativeStatus.error ? (
+            <div style={{ background: '#FCE8E6', borderRadius: 16, padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 10, marginBottom: 8 }}>
+              <ShieldAlert size={18} strokeWidth={1.75} style={{ color: '#B3261E', flexShrink: 0, marginTop: 1 }} />
+              <div className="min-w-0 flex-1">
+                <p className="t-label" style={{ color: '#B3261E', fontWeight: 600 }}>原生引擎连接失败</p>
+                <p className="t-small" style={{ color: '#B3261E', wordBreak: 'break-word' }}>{nativeStatus.error}</p>
+              </div>
+            </div>
+          ) : nativeStatus.connected ? (
+            <div style={{ background: '#E6F4EA', borderRadius: 16, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#34A853', flexShrink: 0 }} />
+              <span className="t-label" style={{ color: '#137333' }}>守护服务已连接 · 已同步 {nativeStatus.syncedCount} 条限额规则</span>
+            </div>
+          ) : (
+            <div style={{ background: '#F1F3F4', borderRadius: 16, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+              <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#9AA0A6', flexShrink: 0 }} />
+              <span className="t-label" style={{ color: '#5F6368' }}>正在连接守护服务…</span>
+            </div>
+          ))}
+
         {/* 设置向导（原生） */}
         {native && perms && <SetupWizard perms={perms} />}
 

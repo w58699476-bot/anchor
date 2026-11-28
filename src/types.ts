@@ -135,3 +135,9 @@ export interface Encouragement {
   source: string
   kind: 'quote' | 'ai' | 'echo'
 }
+
+export interface NativeStatus {
+  connected: boolean
+  error: string | null
+  syncedCount: number
+}

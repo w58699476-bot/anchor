@@ -1,5 +1,6 @@
 package com.anchor.habit
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -127,6 +128,10 @@ class AppMonitorService : Service() {
         if (now - lastBlockAt < 3000L) return
         lastBlockAt = now
         val quote = RulesStore.quote(this)
+        // 无障碍已开启时，立即退回桌面，确保视频/游戏声音瞬间中断
+        AnchorAccessibilityService.instance?.let {
+            runCatching { it.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
+        }
         showOverlay(pkg, name, quote)
         launchBlockActivity(pkg, name, quote)
     }
