@@ -202,6 +202,17 @@ button {
   color: var(--text2);
   flex-shrink: 0;
 }
+.icon-btn-danger {
+  color: #5f6368;
+  transition: color 0.15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.icon-btn-danger:hover {
+  color: #b3261e;
+}
 .page-title {
   font-size: var(--fs-h1);
   font-weight: 500;

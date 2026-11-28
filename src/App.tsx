@@ -11,11 +11,13 @@ import { TodosPage } from './pages/TodosPage'
 import { BankPage } from './pages/BankPage'
 import { MenuGrid } from './pages/MenuGrid'
 import { DiaryPage, QuotesPage, MemosPage, BoredomPage, FinancePage } from './pages/ModulePages'
+import { MonitorPage, BlockOverlay } from './pages/MonitorPage'
+import type { MonitoredApp } from './types'
 import { FireLayer } from './views/FireLayer'
 import { EncouragementBar } from './views/EncouragementBar'
 
 type PageId = 'today' | 'note' | 'growth' | 'settings'
-type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank'
+type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank' | 'monitor'
 
 const TABS: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'today', label: '今日', icon: CalendarDays },
@@ -29,10 +31,11 @@ export default function App() {
   const [page, setPage] = useState<PageId>('today')
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [blockedApp, setBlockedApp] = useState<MonitoredApp | null>(null)
 
   const navigate = (target: string) => {
     setMenuOpen(false)
-    if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank') {
+    if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank' || target === 'monitor') {
       setOverlay(target)
     } else if (target === 'growth' || target === 'settings' || target === 'note') {
       setOverlay(null)
@@ -109,7 +112,19 @@ export default function App() {
           {overlay === 'boredom' && <BoredomPage onBack={() => setOverlay(null)} />}
           {overlay === 'finance' && <FinancePage onBack={() => setOverlay(null)} />}
           {overlay === 'bank' && <BankPage onBack={() => setOverlay(null)} />}
+          {overlay === 'monitor' && <MonitorPage onBack={() => setOverlay(null)} onShowBlock={(app) => setBlockedApp(app)} />}
         </div>
+      )}
+
+      {blockedApp && (
+        <BlockOverlay
+          app={blockedApp}
+          onClose={() => {
+            setBlockedApp(null)
+            setOverlay(null)
+            setPage('today')
+          }}
+        />
       )}
 
       <FireLayer />

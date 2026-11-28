@@ -95,6 +95,31 @@ export interface BoredomAction {
   track: TrackId
 }
 
+export interface BlockRule {
+  id: string
+  label: string
+  enabled: boolean
+}
+
+export interface MonitoredApp {
+  id: string
+  name: string
+  packageName: string
+  iconUrl?: string
+  dailyLimitMinutes: number
+  usedSeconds: number
+  limitEnabled: boolean
+  timing: boolean
+  blockRules: BlockRule[]
+}
+
+export interface UsageLog {
+  id: string
+  appId: string
+  hour: number // 0-23
+  seconds: number
+}
+
 export interface FireEvent {
   id: string
   from: { x: number; y: number }

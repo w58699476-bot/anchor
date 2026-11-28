@@ -1,15 +1,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type {
+  BlockRule,
   DiaryEntry,
   DockItem,
   Encouragement,
   FireEvent,
   Memo,
+  MonitoredApp,
   Quote,
   Settings,
   Task,
   Track,
   TrackId,
+  UsageLog,
   WishItem,
 } from './types'
 import {
@@ -95,6 +98,8 @@ interface PersistedState {
   studyApps: DockItem[]
   customSubjects: { id: string; name: string }[]
   focusMinutes: number
+  monitoredApps: MonitoredApp[]
+  usageLogs: UsageLog[]
 }
 
 function seedTasks(): Task[] {
@@ -105,6 +110,64 @@ function seedTasks(): Task[] {
     { id: uid(), title: '整理本周学习笔记', type: 'single', weekdays: [], parity: 'every', execTime: '18:00', dayTimes: {}, deadline: daysFromNow(2), quadrant: 'q1', coins: 20, done: false, doneDays: 0, createdAt: now },
     { id: uid(), title: '存下 50 元', type: 'single', weekdays: [], parity: 'every', execTime: '21:00', dayTimes: {}, deadline: dayStr(new Date()), quadrant: 'q3', coins: 10, done: false, doneDays: 0, createdAt: now },
   ]
+}
+
+const DEFAULT_MONITORED_APPS: MonitoredApp[] = [
+  {
+    id: 'app-wangzhe',
+    name: '王者荣耀',
+    packageName: 'com.tencent.tmgp.sgame',
+    dailyLimitMinutes: 60,
+    usedSeconds: 15 * 60,
+    limitEnabled: true,
+    timing: false,
+    blockRules: [
+      { id: 'r1', label: '阻止短视频推荐流', enabled: true },
+      { id: 'r2', label: '阻止搜索发现', enabled: false },
+    ],
+  },
+  {
+    id: 'app-douyin',
+    name: '抖音',
+    packageName: 'com.ss.android.ugc.aweme',
+    dailyLimitMinutes: 45,
+    usedSeconds: 30 * 60,
+    limitEnabled: true,
+    timing: false,
+    blockRules: [
+      { id: 'r1', label: '屏蔽短视频推荐流', enabled: true },
+      { id: 'r2', label: '屏蔽搜索发现', enabled: true },
+      { id: 'r3', label: '阻止评论区刷屏', enabled: false },
+      { id: 'r4', label: '打开前强制 10 秒冷静呼吸', enabled: true },
+    ],
+  },
+  {
+    id: 'app-xhs',
+    name: '小红书',
+    packageName: 'com.xingin.xhs',
+    dailyLimitMinutes: 30,
+    usedSeconds: 8 * 60,
+    limitEnabled: false,
+    timing: false,
+    blockRules: [
+      { id: 'r1', label: '屏蔽推荐流', enabled: false },
+      { id: 'r2', label: '阻止冲动种草', enabled: false },
+    ],
+  },
+]
+
+const HOUR_PATTERN = [0, 0, 0, 0, 0, 0, 30, 120, 300, 420, 360, 300, 240, 180, 120, 150, 180, 240, 420, 600, 720, 480, 240, 60]
+
+function seedUsageLogs(apps: MonitoredApp[]): UsageLog[] {
+  const logs: UsageLog[] = []
+  apps.forEach((app, ai) => {
+    const mult = [1, 0.75, 0.5][ai % 3]
+    for (let h = 0; h < 24; h++) {
+      const sec = Math.round(HOUR_PATTERN[h] * mult * (0.8 + Math.random() * 0.4))
+      logs.push({ id: uid(), appId: app.id, hour: h, seconds: sec })
+    }
+  })
+  return logs
 }
 
 function defaultPersisted(): PersistedState {
@@ -122,6 +185,8 @@ function defaultPersisted(): PersistedState {
     studyApps: JSON.parse(JSON.stringify(DEFAULT_STUDY_APPS)),
     customSubjects: [],
     focusMinutes: 0,
+    monitoredApps: JSON.parse(JSON.stringify(DEFAULT_MONITORED_APPS)),
+    usageLogs: seedUsageLogs(DEFAULT_MONITORED_APPS),
   }
 }
 
@@ -143,6 +208,8 @@ function load(): PersistedState {
       studyApps: parsed.studyApps ?? base.studyApps,
       customSubjects: parsed.customSubjects ?? base.customSubjects,
       focusMinutes: parsed.focusMinutes ?? base.focusMinutes,
+      monitoredApps: parsed.monitoredApps ?? base.monitoredApps,
+      usageLogs: parsed.usageLogs ?? base.usageLogs,
     }
   } catch {
     return base
@@ -161,6 +228,8 @@ interface AppContextValue {
   studyApps: DockItem[]
   customSubjects: { id: string; name: string }[]
   focusMinutes: number
+  monitoredApps: MonitoredApp[]
+  usageLogs: UsageLog[]
   fires: FireEvent[]
   encouragement: Encouragement | null
 
@@ -193,6 +262,15 @@ interface AppContextValue {
   completeBoredom: (actionId: string, from: { x: number; y: number }) => void
   addWish: (name: string, cost: number) => void
   redeemWish: (id: string) => void
+
+  addMonitoredApp: (name: string, packageName: string, dailyLimitMinutes: number, iconUrl?: string) => void
+  setLimitEnabled: (id: string, enabled: boolean) => void
+  setDailyLimit: (id: string, minutes: number) => void
+  setTiming: (id: string, timing: boolean) => void
+  tickTimingApps: () => void
+  setBlockRule: (appId: string, ruleId: string, enabled: boolean) => void
+  removeMonitoredApp: (id: string) => void
+  setAppIconUrl: (id: string, iconUrl: string) => void
 
   pushFire: (f: Omit<FireEvent, 'id'>) => void
   removeFire: (id: string) => void
@@ -453,6 +531,64 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ...s, coins: s.coins - w.cost, wishes: s.wishes.map((x) => (x.id === id ? { ...x, redeemed: true } : x)) }
     })
 
+  const addMonitoredApp = (name: string, packageName: string, dailyLimitMinutes: number, iconUrl?: string) => {
+    if (!name.trim()) return
+    setState((s) => ({
+      ...s,
+      monitoredApps: [
+        ...s.monitoredApps,
+        {
+          id: uid(),
+          name: name.trim(),
+          packageName: packageName.trim(),
+          iconUrl: iconUrl || undefined,
+          dailyLimitMinutes: Math.max(1, Math.round(dailyLimitMinutes) || 30),
+          usedSeconds: 0,
+          limitEnabled: true,
+          timing: false,
+          blockRules: [],
+        },
+      ],
+    }))
+  }
+
+  const setLimitEnabled = (id: string, enabled: boolean) =>
+    setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, limitEnabled: enabled } : a)) }))
+
+  const setDailyLimit = (id: string, minutes: number) =>
+    setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, dailyLimitMinutes: Math.max(1, Math.round(minutes)) } : a)) }))
+
+  const setTiming = (id: string, timing: boolean) =>
+    setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, timing } : a)) }))
+
+  const tickTimingApps = () =>
+    setState((s) => {
+      let changed = false
+      const monitoredApps = s.monitoredApps.map((a) => {
+        if (a.timing) {
+          changed = true
+          return { ...a, usedSeconds: a.usedSeconds + 1 }
+        }
+        return a
+      })
+      if (!changed) return s
+      return { ...s, monitoredApps }
+    })
+
+  const setBlockRule = (appId: string, ruleId: string, enabled: boolean) =>
+    setState((s) => ({
+      ...s,
+      monitoredApps: s.monitoredApps.map((a) =>
+        a.id === appId ? { ...a, blockRules: a.blockRules.map((r) => (r.id === ruleId ? { ...r, enabled } : r)) } : a,
+      ),
+    }))
+
+  const removeMonitoredApp = (id: string) =>
+    setState((s) => ({ ...s, monitoredApps: s.monitoredApps.filter((a) => a.id !== id) }))
+
+  const setAppIconUrl = (id: string, iconUrl: string) =>
+    setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, iconUrl: iconUrl || undefined } : a)) }))
+
   const pushFire = useCallback((f: Omit<FireEvent, 'id'>) => {
     const id = uid()
     setFires((fs) => [...fs, { ...f, id }])
@@ -544,6 +680,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveQuote,
     removeQuote,
     completeBoredom,
+    addMonitoredApp,
+    setLimitEnabled,
+    setDailyLimit,
+    setTiming,
+    tickTimingApps,
+    setBlockRule,
+    removeMonitoredApp,
+    setAppIconUrl,
     pushFire,
     removeFire,
     showEncouragement,

@@ -20,6 +20,7 @@ const TARGET_NAMES: Record<string, string> = {
   memos: '备忘录',
   boredom: '无聊急救',
   finance: '理财',
+  monitor: '应用监控',
   bank: '愿望商店',
   growth: '复利成长',
   settings: '设置',
