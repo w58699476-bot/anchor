@@ -271,6 +271,7 @@ interface AppContextValue {
   setBlockRule: (appId: string, ruleId: string, enabled: boolean) => void
   removeMonitoredApp: (id: string) => void
   setAppIconUrl: (id: string, iconUrl: string) => void
+  syncNativeUsage: (stats: { packageName: string; seconds: number }[]) => void
 
   pushFire: (f: Omit<FireEvent, 'id'>) => void
   removeFire: (id: string) => void
@@ -589,6 +590,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setAppIconUrl = (id: string, iconUrl: string) =>
     setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, iconUrl: iconUrl || undefined } : a)) }))
 
+  const syncNativeUsage = (stats: { packageName: string; seconds: number }[]) =>
+    setState((s) => ({
+      ...s,
+      monitoredApps: s.monitoredApps.map((a) => {
+        const st = stats.find((x) => x.packageName === a.packageName)
+        return st ? { ...a, usedSeconds: st.seconds } : a
+      }),
+    }))
+
   const pushFire = useCallback((f: Omit<FireEvent, 'id'>) => {
     const id = uid()
     setFires((fs) => [...fs, { ...f, id }])
@@ -688,6 +698,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setBlockRule,
     removeMonitoredApp,
     setAppIconUrl,
+    syncNativeUsage,
     pushFire,
     removeFire,
     showEncouragement,

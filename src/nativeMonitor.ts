@@ -1,4 +1,12 @@
-// 原生 Android 桥接层（预留对接 Capacitor + Android UsageStatsManager / AccessibilityService）
+// 原生 Android 桥接层（对接 Capacitor 插件 com.anchor.habit.AppMonitorPlugin）
+
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+export interface InstalledApp {
+  packageName: string
+  name: string
+  iconUrl?: string
+}
 
 export interface NativeUsageStat {
   packageName: string
@@ -7,68 +15,59 @@ export interface NativeUsageStat {
 
 export interface BlockingRule {
   packageName: string
-  limitMinutes: number
-  rules: { label: string; enabled: boolean }[]
+  limitSeconds: number
 }
 
-interface CapacitorLike {
-  isNativePlatform?: () => boolean
-  getPlatform?: () => string
+interface AppMonitorNative {
+  checkPermissions(): Promise<{ usage: boolean; overlay: boolean }>
+  requestPermissions(): Promise<void>
+  getInstalledApps(): Promise<{ apps: InstalledApp[] }>
+  getTodayUsageStats(): Promise<{ usage: NativeUsageStat[] }>
+  startMonitoring(options: { rules: BlockingRule[] }): Promise<void>
+  syncBlockingRules(options: { rules: BlockingRule[] }): Promise<void>
 }
 
-function native(): boolean {
-  const win = window as unknown as { Capacitor?: CapacitorLike }
-  return typeof win.Capacitor !== 'undefined' && !!win.Capacitor?.isNativePlatform?.()
+const AppMonitor = registerPlugin<AppMonitorNative>('AppMonitor')
+
+/** 是否运行在 Capacitor 原生环境 */
+export function isNative(): boolean {
+  return Capacitor.isNativePlatform()
 }
 
-/**
- * 检测「使用情况访问」权限与「悬浮窗」权限。
- * 纯浏览器环境返回已授权（保证网页端可完整预览与调试）。
- */
+/** 检测使用情况访问 + 悬浮窗权限（浏览器环境返回已授权） */
 export async function checkPermissions(): Promise<{ usage: boolean; overlay: boolean }> {
-  if (!native()) return { usage: true, overlay: true }
-  // TODO(APK)：接入 Capacitor 插件，读取 UsageStatsManager 与 Settings.canDrawOverlays
-  return { usage: false, overlay: false }
+  if (!isNative()) return { usage: true, overlay: true }
+  return AppMonitor.checkPermissions()
 }
 
-/**
- * 引导用户开启权限（跳转系统设置页）。
- */
+/** 引导开启使用情况访问 / 悬浮窗权限 */
 export async function requestPermissions(): Promise<void> {
-  if (!native()) return
-  // TODO(APK)：startActivityForResult(ACTION_USAGE_ACCESS_SETTINGS / ACTION_MANAGE_OVERLAY_PERMISSION)
+  if (!isNative()) return
+  await AppMonitor.requestPermissions()
 }
 
-/**
- * 读取今日系统真实前台使用时长。
- * 原生环境：UsageStatsManager.queryUsageStats；浏览器环境：回退空数组，由调用方用本地计时数据兜底。
- */
-export async function getTodayUsageStats(): Promise<NativeUsageStat[]> {
-  if (!native()) return []
-  // TODO(APK)：queryUsageStats(INTERVAL_DAILY, 0, now)
-  return []
-}
-
-/**
- * 将每日限额与应用内屏蔽规则同步给原生拦截服务（AccessibilityService）。
- */
-export async function syncBlockingRules(rules: BlockingRule[]): Promise<void> {
-  if (!native()) return
-  // TODO(APK)：Capacitor 插件 -> 原生拦截服务
-}
-
-export interface InstalledApp {
-  packageName: string
-  name: string
-  iconUrl?: string
-}
-
-/**
- * 读取系统已安装应用列表（含包名、应用名、原生图标 DataURL）。
- * 纯浏览器环境返回空数组，网页端由调用方用内置品牌图标兜底。
- */
+/** 读取系统已安装应用（含原生图标 Base64） */
 export async function getInstalledApps(): Promise<InstalledApp[]> {
-  if (!native()) return []
-  // TODO(APK)：PackageManager.getInstalledApplications(PackageManager.GET_META_DATA)
-  return []
+  if (!isNative()) return []
+  const r = await AppMonitor.getInstalledApps()
+  return r.apps ?? []
+}
+
+/** 读取今日真实前台使用时长（浏览器回退空数组） */
+export async function getTodayUsageStats(): Promise<NativeUsageStat[]> {
+  if (!isNative()) return []
+  const r = await AppMonitor.getTodayUsageStats()
+  return r.usage ?? []
+}
+
+/** 启动前台守护监控服务 */
+export async function startMonitoring(rules: BlockingRule[]): Promise<void> {
+  if (!isNative()) return
+  await AppMonitor.startMonitoring({ rules })
+}
+
+/** 同步每日限额与屏蔽规则给后台守护服务 */
+export async function syncBlockingRules(rules: BlockingRule[]): Promise<void> {
+  if (!isNative()) return
+  await AppMonitor.syncBlockingRules({ rules })
 }

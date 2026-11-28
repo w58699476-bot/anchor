@@ -16,6 +16,7 @@ import {
   Plus,
   Quote,
   RefreshCw,
+  ShieldAlert,
   ShoppingBag,
   Smartphone,
   Trash2,
@@ -26,6 +27,8 @@ import type { MonitoredApp } from '../types'
 import { QUOTE_LIBRARY } from '../data'
 import { useApp } from '../store'
 import { AppAvatar } from '../components/AppAvatar'
+import { checkPermissions, getInstalledApps, getTodayUsageStats, isNative, requestPermissions } from '../nativeMonitor'
+import type { InstalledApp } from '../nativeMonitor'
 
 /* ---------------- helpers ---------------- */
 function fmtMMSS(sec: number): string {
@@ -467,6 +470,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     setBlockRule,
     removeMonitoredApp,
     setAppIconUrl,
+    syncNativeUsage,
   } = useApp()
 
   const [tab, setTab] = useState<'stats' | 'limits' | 'blocks'>('stats')
@@ -485,10 +489,44 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   const [newIconUrl, setNewIconUrl] = useState('')
   const addFileRef = useRef<HTMLInputElement | null>(null)
   const editFileRef = useRef<HTMLInputElement | null>(null)
+  const [native, setNative] = useState(false)
+  const [perm, setPerm] = useState<{ usage: boolean; overlay: boolean } | null>(null)
+  const [installedApps, setInstalledApps] = useState<InstalledApp[]>([])
+  const [installedLoading, setInstalledLoading] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
 
   useEffect(() => {
     const id = setInterval(tickTimingApps, 1000)
     return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    const n = isNative()
+    setNative(n)
+    if (!n) return
+
+    const syncUsage = async () => {
+      try {
+        const stats = await getTodayUsageStats()
+        if (stats.length) syncNativeUsage(stats)
+      } catch {
+        /* ignore */
+      }
+    }
+    const refresh = async () => {
+      const p = await checkPermissions()
+      if (!cancelled) setPerm(p)
+      if (p.usage) await syncUsage()
+    }
+
+    refresh()
+    const id = setInterval(refresh, 30000)
+    return () => {
+      cancelled = true
+      clearInterval(id)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -578,6 +616,27 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     e.target.value = ''
   }
 
+  const selectInstalledApp = (app: InstalledApp) => {
+    setNewName(app.name)
+    setNewPkg(app.packageName)
+    setNewIconUrl(app.iconUrl || '')
+  }
+
+  const openAddSheet = async () => {
+    setAdding(true)
+    setSearchQuery('')
+    if (native) {
+      setInstalledLoading(true)
+      try {
+        setInstalledApps(await getInstalledApps())
+      } catch {
+        setInstalledApps([])
+      } finally {
+        setInstalledLoading(false)
+      }
+    }
+  }
+
   const toggleExpand = (id: string) =>
     setExpanded((prev) => {
       const next = new Set(prev)
@@ -588,6 +647,10 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
 
   const sortedApps = [...monitoredApps].sort((a, b) => b.usedSeconds - a.usedSeconds)
   const visibleApps = hideZero ? sortedApps.filter((a) => a.usedSeconds > 0) : sortedApps
+  const filteredInstalledApps = installedApps.filter((a) => {
+    const q = searchQuery.trim().toLowerCase()
+    return !q || a.name.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q)
+  })
 
   return (
     <div className="page">
@@ -595,7 +658,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
         <button className="back-btn" onClick={onBack} aria-label="返回"><ArrowLeft size={20} strokeWidth={1.75} /></button>
         <h1 className="page-title">应用监控</h1>
         {tab === 'limits' && (
-          <button onClick={() => setAdding(true)} aria-label="添加" style={{ width: 40, height: 40, borderRadius: '50%', background: '#C2E7FF', color: '#001D35', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <button onClick={openAddSheet} aria-label="添加" style={{ width: 40, height: 40, borderRadius: '50%', background: '#C2E7FF', color: '#001D35', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Plus size={20} strokeWidth={1.75} />
           </button>
         )}
@@ -693,6 +756,20 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
         {/* ---------------- limits ---------------- */}
         {tab === 'limits' && (
           <div className="flex flex-col pt-2">
+            {native && perm && (!perm.usage || !perm.overlay) && (
+              <div className="card" style={{ background: '#FEF7E0', borderRadius: 16, padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
+                <ShieldAlert size={20} strokeWidth={1.75} style={{ color: '#8D5B00', flexShrink: 0 }} />
+                <div className="flex-1">
+                  <p className="t-label" style={{ color: '#8D5B00', fontWeight: 600 }}>需要开启系统权限</p>
+                  <p className="t-small" style={{ color: '#8D5B00' }}>
+                    {!perm.usage && !perm.overlay ? '使用情况访问 + 悬浮窗权限' : !perm.usage ? '使用情况访问权限' : '悬浮窗权限'}
+                  </p>
+                </div>
+                <button className="t-label" style={{ background: '#0B57D0', color: '#FFFFFF', padding: '6px 14px', borderRadius: 9999, fontWeight: 600 }} onClick={() => requestPermissions()}>
+                  去开启
+                </button>
+              </div>
+            )}
             {monitoredApps.map((a) => {
               const remaining = a.dailyLimitMinutes * 60 - a.usedSeconds
               const remainingMin = Math.max(0, Math.round(remaining / 60))
@@ -705,13 +782,15 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                       {a.timing ? `计时中 · ${fmtMMSS(remaining)}` : `剩余 ${remainingMin} 分钟`}
                     </p>
                   </div>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); setTiming(a.id, !a.timing) }}
-                    aria-label="计时"
-                    style={{ width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: a.timing ? '#0B57D0' : '#5F6368' }}
-                  >
-                    <Hourglass size={18} strokeWidth={1.75} />
-                  </button>
+                  {!native && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setTiming(a.id, !a.timing) }}
+                      aria-label="计时"
+                      style={{ width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: a.timing ? '#0B57D0' : '#5F6368' }}
+                    >
+                      <Hourglass size={18} strokeWidth={1.75} />
+                    </button>
+                  )}
                   <div onClick={(e) => e.stopPropagation()}>
                     <Switch on={a.limitEnabled} onChange={(v) => (v ? setLimitEnabled(a.id, true) : requestDisable(a))} />
                   </div>
@@ -825,18 +904,41 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
       <BottomSheet open={adding} onClose={() => setAdding(false)}>
         <p className="t-h1" style={{ color: '#1F1F1F', marginBottom: 12 }}>添加应用定时器</p>
 
-        <div className="flex gap-2 no-scroll" style={{ overflowX: 'auto', marginBottom: 12 }}>
-          {COMMON_APPS.map((a) => (
-            <button
-              key={a.packageName}
-              onClick={() => { setNewName(a.name); setNewPkg(a.packageName); setNewIconUrl('') }}
-              className="t-label"
-              style={{ padding: '7px 14px', borderRadius: 9999, background: newPkg === a.packageName ? '#D3E3FD' : '#F1F3F4', color: newPkg === a.packageName ? '#0B57D0' : '#1F1F1F', whiteSpace: 'nowrap' }}
-            >
-              {a.name}
-            </button>
-          ))}
-        </div>
+        {native ? (
+          <div className="flex flex-col gap-2" style={{ marginBottom: 12 }}>
+            <input className="capsule-input" style={{ height: 40 }} placeholder="搜索已安装应用" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+            <div className="no-scroll flex flex-col" style={{ maxHeight: 200, overflowY: 'auto' }}>
+              {installedLoading ? (
+                <p className="t-label" style={{ color: '#5F6368', padding: '12px 0' }}>正在加载已安装应用…</p>
+              ) : filteredInstalledApps.length === 0 ? (
+                <p className="t-label" style={{ color: '#5F6368', padding: '12px 0' }}>未找到匹配应用</p>
+              ) : (
+                filteredInstalledApps.map((app) => (
+                  <div key={app.packageName} onClick={() => selectInstalledApp(app)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '8px 4px', cursor: 'pointer', borderBottom: '1px solid #F1F3F4' }}>
+                    <AppAvatar app={app} size={40} />
+                    <div className="flex-1 min-w-0">
+                      <span className="t-body" style={{ color: '#1F1F1F' }}>{app.name}</span>
+                      <p className="t-small" style={{ color: '#5F6368' }}>{app.packageName}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-2 no-scroll" style={{ overflowX: 'auto', marginBottom: 12 }}>
+            {COMMON_APPS.map((a) => (
+              <button
+                key={a.packageName}
+                onClick={() => { setNewName(a.name); setNewPkg(a.packageName); setNewIconUrl('') }}
+                className="t-label"
+                style={{ padding: '7px 14px', borderRadius: 9999, background: newPkg === a.packageName ? '#D3E3FD' : '#F1F3F4', color: newPkg === a.packageName ? '#0B57D0' : '#1F1F1F', whiteSpace: 'nowrap' }}
+              >
+                {a.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="flex items-center gap-3" style={{ marginBottom: 12 }}>
           <div onClick={() => addFileRef.current?.click()} style={{ cursor: 'pointer' }}>
