@@ -97,7 +97,7 @@ class AppMonitorService : Service() {
         if (limitSeconds <= 0) return
         val appName = rule.optString("name", fg)
         val used = report.sessions[fg]?.seconds ?: 0L
-        notifyUsage(appName, used, limitSeconds)
+        notifyUsage(appName, used, limitSeconds.toLong())
         if (used >= limitSeconds) {
             handler.post { block(fg, appName) }
         }
