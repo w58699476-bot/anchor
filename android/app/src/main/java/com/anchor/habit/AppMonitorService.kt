@@ -1,6 +1,5 @@
 package com.anchor.habit
 
-import android.accessibilityservice.AccessibilityService
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,18 +8,13 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.provider.Settings
-import android.view.Gravity
-import android.view.View
-import android.view.WindowManager
 
 /**
- * 前台守护服务：基于 UsageEvents 单遍分析，命中限额时执行「悬浮遮罩 + BlockActivity」双层零后门拦截。
+ * 前台守护服务：基于 UsageEvents 单遍分析，命中限额时通过全局遮罩管理器弹出唯一遮罩并启动 BlockActivity。
  */
 class AppMonitorService : Service() {
 
@@ -35,11 +29,6 @@ class AppMonitorService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var thread: Thread? = null
-    private var overlay: View? = null
-    private var lastBlockAt = 0L
-
-    private val windowManager: WindowManager
-        get() = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -57,7 +46,6 @@ class AppMonitorService : Service() {
 
     override fun onDestroy() {
         running = false
-        hideOverlay()
         super.onDestroy()
     }
 
@@ -109,7 +97,7 @@ class AppMonitorService : Service() {
         if (limitSeconds <= 0) return
         val appName = rule.optString("name", fg)
         val used = report.sessions[fg]?.seconds ?: 0L
-        notifyUsage(appName, used, limitSeconds.toLong())
+        notifyUsage(appName, used, limitSeconds)
         if (used >= limitSeconds) {
             handler.post { block(fg, appName) }
         }
@@ -125,54 +113,8 @@ class AppMonitorService : Service() {
     }
 
     private fun block(pkg: String, name: String) {
-        val now = System.currentTimeMillis()
-        if (now - lastBlockAt < 3000L) return
-        lastBlockAt = now
-        val quote = RulesStore.quote(this)
-        // 无障碍已开启时，立即退回桌面，确保视频/游戏声音瞬间中断
-        AnchorAccessibilityService.instance?.let {
-            runCatching { it.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
-        }
-        showOverlay(pkg, name, quote)
-        launchBlockActivity(pkg, name, quote)
-    }
-
-    private fun showOverlay(pkg: String, name: String, quote: String) {
-        if (overlay != null) return
-        if (!Settings.canDrawOverlays(this)) return
-        val icon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
-        val view = BlockScreenView(this, name, icon, quote) {
-            hideOverlay()
-            HomeNav.goHome(this)
-        }
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            type,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT,
-        )
-        lp.gravity = Gravity.TOP or Gravity.START
-        try {
-            windowManager.addView(view, lp)
-            overlay = view
-        } catch (_: Exception) {
-            // overlay 失败则依赖 BlockActivity
-        }
-    }
-
-    private fun hideOverlay() {
-        overlay?.let { runCatching { windowManager.removeView(it) } }
-        overlay = null
-        BlockActivity.instance?.finish()
+        BlockOverlayManager.show(this, pkg, name)
+        launchBlockActivity(pkg, name, RulesStore.quote(this))
     }
 
     private fun launchBlockActivity(pkg: String, name: String, quote: String) {

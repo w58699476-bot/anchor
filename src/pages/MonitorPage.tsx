@@ -543,17 +543,19 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     }
   }, [monitoredApps, native, onShowBlock])
 
-  const statsActive = native && usageStats.length > 0
+  const userPkgSet = installedApps.length > 0 ? new Set(installedApps.map((a) => a.packageName)) : null
+  const visibleUsageStats = userPkgSet ? usageStats.filter((s) => userPkgSet.has(s.packageName)) : usageStats
+  const statsActive = native && visibleUsageStats.length > 0
   const nameOf = (pkg: string) => installedApps.find((a) => a.packageName === pkg)?.name ?? pkg
   const totalUsed = statsActive
-    ? usageStats.reduce((s, x) => s + x.seconds, 0)
+    ? visibleUsageStats.reduce((s, x) => s + x.seconds, 0)
     : monitoredApps.reduce((s, a) => s + a.usedSeconds, 0)
   const dayLabel = ['前天', '昨天', '今天'][dayOffset + 2]
   const categoryLabel = CATEGORY_LABEL[category]
   const chartData = statsActive
     ? (() => {
         const arr = new Array(24).fill(0)
-        const rows = usageStats.filter((s) => category === 'all' || appCategory({ packageName: s.packageName, name: nameOf(s.packageName) }) === category)
+        const rows = visibleUsageStats.filter((s) => category === 'all' || appCategory({ packageName: s.packageName, name: nameOf(s.packageName) }) === category)
         rows.forEach((s) => {
           if (!Array.isArray(s.buckets) || s.buckets.length !== 12) return
           s.buckets.forEach((sec, bi) => {
@@ -579,7 +581,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   const categoryTotals = statsActive
     ? CATEGORY_ORDER.map((cat) => ({
         cat,
-        seconds: usageStats.filter((s) => appCategory({ packageName: s.packageName, name: nameOf(s.packageName) }) === cat).reduce((sum, s) => sum + s.seconds, 0),
+        seconds: visibleUsageStats.filter((s) => appCategory({ packageName: s.packageName, name: nameOf(s.packageName) }) === cat).reduce((sum, s) => sum + s.seconds, 0),
       }))
     : CATEGORY_ORDER.map((cat) => ({
         cat,
@@ -663,7 +665,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     })
 
   const statsRows = statsActive
-    ? usageStats
+    ? visibleUsageStats
         .filter((s) => s.seconds > 0)
         .sort((a, b) => b.seconds - a.seconds)
         .map((s) => ({
@@ -813,7 +815,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
         {tab === 'limits' && (
           <div className="flex flex-col pt-2">
             {monitoredApps.map((a) => {
-              const remaining = a.dailyLimitMinutes * 60 - a.usedSeconds
+              const liveUsed = usageStats.find((s) => s.packageName === a.packageName)?.seconds ?? a.usedSeconds
+              const remaining = a.dailyLimitMinutes * 60 - liveUsed
               const remainingMin = Math.max(0, Math.round(remaining / 60))
               return (
                 <div key={a.id} onClick={() => openSheet(a)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', minHeight: 72, cursor: 'pointer' }}>

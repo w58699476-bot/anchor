@@ -1,16 +1,9 @@
 package com.anchor.habit
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Context
 import android.content.Intent
-import android.graphics.PixelFormat
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
-import android.view.Gravity
-import android.view.View
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
@@ -18,7 +11,7 @@ import org.json.JSONObject
 
 /**
  * 真正生效的「应用内阻止」无障碍服务。
- * 1) 接管秒级轮询：每 1 秒分析当前前台应用，命中限额时强制回桌面并弹出全屏悬浮遮罩；
+ * 1) 接管秒级轮询：每 1 秒分析当前前台应用，命中限额时通过全局遮罩管理器强制回桌面并弹出遮罩；
  * 2) 监听窗口状态/内容变化，对抖音/微信/B站/小红书执行局部阻止；
  * 3) TYPE_WINDOW_STATE_CHANGED 时立即触发一次超限检查，实现打开瞬间零延迟拦截。
  */
@@ -31,11 +24,6 @@ class AnchorAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var polling = false
     private var lastTriggerAt = 0L
-    private var lastBlockAt = 0L
-    private var overlay: View? = null
-
-    private val windowManager: WindowManager
-        get() = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
     private val pollTask = object : Runnable {
         override fun run() {
@@ -53,14 +41,12 @@ class AnchorAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         stopPolling()
-        hideOverlay()
         instance = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         stopPolling()
-        hideOverlay()
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -107,53 +93,8 @@ class AnchorAccessibilityService : AccessibilityService() {
         if (limitSeconds <= 0) return
         val used = report.sessions[pkg]?.seconds ?: 0L
         if (used >= limitSeconds) {
-            forceBlock(pkg, rule.optString("name", pkg))
+            BlockOverlayManager.show(this, pkg, rule.optString("name", pkg))
         }
-    }
-
-    private fun forceBlock(pkg: String, name: String) {
-        val now = System.currentTimeMillis()
-        if (now - lastBlockAt < 3000L) return
-        lastBlockAt = now
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        showOverlay(pkg, name, RulesStore.quote(this))
-    }
-
-    private fun showOverlay(pkg: String, name: String, quote: String) {
-        if (overlay != null) return
-        if (!Settings.canDrawOverlays(this)) return
-        val icon = runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull()
-        val view = BlockScreenView(this, name, icon, quote) {
-            hideOverlay()
-            performGlobalAction(GLOBAL_ACTION_HOME)
-        }
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            type,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT,
-        )
-        lp.gravity = Gravity.TOP or Gravity.START
-        try {
-            windowManager.addView(view, lp)
-            overlay = view
-        } catch (_: Exception) {
-            // overlay 失败则仅依赖回桌面
-        }
-    }
-
-    private fun hideOverlay() {
-        overlay?.let { runCatching { windowManager.removeView(it) } }
-        overlay = null
     }
 
     private fun shouldBlock(pkg: String, event: AccessibilityEvent): Boolean {

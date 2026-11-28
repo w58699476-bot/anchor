@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -73,7 +74,10 @@ class BlockScreenView(
             textSize = 14f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setBackgroundColor(0xFF0B57D0.toInt())
+            background = GradientDrawable().apply {
+                setColor(0xFF0B57D0.toInt())
+                cornerRadius = dp(24).toFloat()
+            }
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(48))
             setOnClickListener { onReturnHome() }
         }
