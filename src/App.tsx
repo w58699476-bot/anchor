@@ -1,7 +1,10 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { CalendarDays, Menu, PenLine, Settings, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useApp } from './store'
+import { isNative, startMonitoring, syncBlockingRules } from './nativeMonitor'
+import type { BlockingRule } from './nativeMonitor'
+import { QUOTE_LIBRARY } from './data'
 import { HomePage } from './pages/HomePage'
 import { NotesPage } from './pages/NotesPage'
 import { GrowthPage } from './pages/GrowthPage'
@@ -27,11 +30,26 @@ const TABS: { id: PageId; label: string; icon: LucideIcon }[] = [
 ]
 
 export default function App() {
-  const { settings } = useApp()
+  const { settings, monitoredApps } = useApp()
   const [page, setPage] = useState<PageId>('today')
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [blockedApp, setBlockedApp] = useState<MonitoredApp | null>(null)
+
+  // 原生环境：冷启动即自动激活后台守护，monitoredApps 变化时同步限额 + 应用内阻止规则
+  const quoteRef = useRef(QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)]?.text ?? '你在每一个有意识的决定中变得更加有意图。')
+  useEffect(() => {
+    if (!isNative()) return
+    const rules: BlockingRule[] = monitoredApps.map((a) => ({
+      packageName: a.packageName,
+      name: a.name,
+      limitSeconds: a.dailyLimitMinutes * 60,
+      limitEnabled: a.limitEnabled,
+      blocks: Object.fromEntries(a.blockRules.filter((r) => r.feature).map((r) => [r.feature as string, r.enabled])),
+    }))
+    startMonitoring(rules, quoteRef.current).catch(() => {})
+    syncBlockingRules(rules, quoteRef.current).catch(() => {})
+  }, [monitoredApps])
 
   const navigate = (target: string) => {
     setMenuOpen(false)

@@ -35,9 +35,8 @@ import {
   openAppDetailsSettings,
   openOverlaySettings,
   openUsageAccessSettings,
-  syncBlockingRules,
 } from '../nativeMonitor'
-import type { BlockingRule, InstalledApp, NativePermissionStatus } from '../nativeMonitor'
+import type { InstalledApp, NativePermissionStatus } from '../nativeMonitor'
 
 /* ---------------- helpers ---------------- */
 function fmtMMSS(sec: number): string {
@@ -374,7 +373,7 @@ function SetupWizard({ perms }: { perms: NativePermissionStatus }) {
     { key: 'usageAccess' as const, label: '使用情况访问', desc: '统计应用真实使用时长', done: perms.usageAccess, onOpen: openUsageAccessSettings },
     { key: 'overlay' as const, label: '悬浮窗权限', desc: '超限时全屏拦截', done: perms.overlay, onOpen: openOverlaySettings },
     { key: 'accessibility' as const, label: '无障碍服务', desc: '应用内阻止干扰模块', done: perms.accessibility, onOpen: openAccessibilitySettings },
-    { key: 'batteryOptimization' as const, label: '电池无限制', desc: '守护服务常驻不中断', done: perms.batteryOptimization, onOpen: openAppDetailsSettings },
+    { key: 'batteryOptimization' as const, label: '电池无限制', desc: '守护服务常驻不中断 · 小米/华为请在应用信息中顺手开启「自启动」与「后台弹出界面」', done: perms.batteryOptimization, onOpen: openAppDetailsSettings },
   ]
   const done = items.filter((i) => i.done).length
   if (done === items.length) return null
@@ -470,8 +469,6 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   const [addDuration, setAddDuration] = useState(30)
   const [a11yDialog, setA11yDialog] = useState(false)
 
-  const quoteRef = useRef(QUOTE_LIBRARY[0]?.text ?? '你在每一个有意识的决定中变得更加有意图。')
-
   useEffect(() => {
     const id = setInterval(tickTimingApps, 1000)
     return () => clearInterval(id)
@@ -509,19 +506,6 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  // 原生环境：把每日限额 + 应用内阻止规则同步给守护/无障碍服务
-  useEffect(() => {
-    if (!native) return
-    const rules: BlockingRule[] = monitoredApps.map((a) => ({
-      packageName: a.packageName,
-      name: a.name,
-      limitSeconds: a.dailyLimitMinutes * 60,
-      limitEnabled: a.limitEnabled,
-      blocks: Object.fromEntries(a.blockRules.filter((r) => r.feature).map((r) => [r.feature as string, r.enabled])),
-    }))
-    syncBlockingRules(rules, quoteRef.current).catch(() => {})
-  }, [monitoredApps, native])
 
   // 网页环境：限额超限时预览拦截界面
   const shownRef = useRef<Set<string>>(new Set())

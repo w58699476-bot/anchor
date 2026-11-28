@@ -7,8 +7,8 @@ import java.util.Calendar
 
 /**
  * 精准 UsageEvents 统计引擎。
- * 放弃误差较大的 queryUsageStats 累计方式，改为遍历 ACTIVITY_RESUMED / ACTIVITY_PAUSED 事件，
- * 精确还原每个包名今日累计前台秒数、每 2 小时分时段分布，以及最近窗口内最新前台包名。
+ * 通过单遍事件流分析，彻底消除「停留超过 10 秒即丢失前台检测」的盲区：
+ * 即使连续停留 1 小时不退出，也能实时拿到 currentForeground 与最新累计秒数。
  */
 object UsageEngine {
 
@@ -17,6 +17,12 @@ object UsageEngine {
         val seconds: Long,
         val buckets: LongArray, // 12 个 2 小时槽位，单位秒
         val lastForegroundAt: Long,
+    )
+
+    /** 单遍事件流分析的今日报告 */
+    data class TodayReport(
+        val sessions: Map<String, AppSession>,
+        val currentForeground: String?,
     )
 
     private fun startOfDay(offsetDays: Int): Long {
@@ -40,23 +46,29 @@ object UsageEngine {
         return (c.get(Calendar.HOUR_OF_DAY) / 2).coerceIn(0, 11)
     }
 
-    /** 查询 [start, end) 区间的精确前台使用分布（按包名聚合） */
-    fun query(context: Context, start: Long, end: Long): Map<String, AppSession> {
-        val mgr = usm(context) ?: return emptyMap()
-        val events = runCatching { mgr.queryEvents(start, end) }.getOrNull() ?: return emptyMap()
-        val result = HashMap<String, AppSession>()
-        val resume = HashMap<String, Long>()
+    /**
+     * 单遍事件流分析今日使用。
+     * 维护单一当前前台状态 activePkg/activeStart，事件流结束时把仍在前台的会话实时计入。
+     */
+    fun analyzeToday(context: Context, now: Long = System.currentTimeMillis()): TodayReport {
+        val mgr = usm(context) ?: return TodayReport(emptyMap(), null)
+        val start = startOfToday()
+        val events = runCatching { mgr.queryEvents(start, now) }.getOrNull()
+            ?: return TodayReport(emptyMap(), null)
+        val sessions = HashMap<String, AppSession>()
+        var activePkg: String? = null
+        var activeStart = 0L
 
-        fun add(pkg: String, startTs: Long, durMs: Long) {
-            if (durMs <= 0) return
-            val sec = durMs / 1000
-            val prev = result[pkg]
+        fun accumulate(pkg: String, startTs: Long, endTs: Long) {
+            if (endTs <= startTs) return
+            val sec = (endTs - startTs) / 1000
+            val prev = sessions[pkg]
             val buckets = prev?.buckets?.copyOf() ?: LongArray(12)
             buckets[bucketIndex(startTs)] += sec
-            result[pkg] = AppSession(
+            sessions[pkg] = AppSession(
                 seconds = (prev?.seconds ?: 0) + sec,
                 buckets = buckets,
-                lastForegroundAt = maxOf(prev?.lastForegroundAt ?: 0L, startTs + durMs),
+                lastForegroundAt = maxOf(prev?.lastForegroundAt ?: 0L, endTs),
             )
         }
 
@@ -65,43 +77,34 @@ object UsageEngine {
             events.getNextEvent(e)
             val pkg = e.packageName ?: continue
             when (e.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> resume[pkg] = e.timeStamp
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    val cur = activePkg
+                    if (cur != null && cur != pkg && e.timeStamp > activeStart) {
+                        accumulate(cur, activeStart, e.timeStamp)
+                    }
+                    activePkg = pkg
+                    activeStart = e.timeStamp
+                }
                 UsageEvents.Event.ACTIVITY_PAUSED -> {
-                    val startTs = resume.remove(pkg) ?: continue
-                    if (e.timeStamp > startTs) add(pkg, startTs, e.timeStamp - startTs)
+                    if (activePkg == pkg && e.timeStamp > activeStart) {
+                        accumulate(pkg, activeStart, e.timeStamp)
+                        activePkg = null
+                    }
                 }
                 else -> Unit
             }
         }
-        // 关掉那些到 end 仍未 PAUSED 的会话
-        for ((pkg, ts) in resume) {
-            if (end > ts) add(pkg, ts, end - ts)
+        // 事件流结束仍在前台的应用，把 (now - activeStart) 实时计入
+        val cur = activePkg
+        if (cur != null && now > activeStart) {
+            accumulate(cur, activeStart, now)
         }
-        return result
+        return TodayReport(sessions, cur)
     }
 
-    /** 今日累计前台使用 */
+    /** 今日累计前台使用（复用 analyzeToday） */
     fun queryToday(context: Context, end: Long = System.currentTimeMillis()): Map<String, AppSession> =
-        query(context, startOfToday(), end)
-
-    /** 最近 [withinMs] 窗口内最新 ACTIVITY_RESUMED 的包名（亚秒级响应） */
-    fun recentForeground(context: Context, withinMs: Long = 10_000L): String? {
-        val mgr = usm(context) ?: return null
-        val end = System.currentTimeMillis()
-        val events = runCatching { mgr.queryEvents(end - withinMs, end) }.getOrNull() ?: return null
-        var lastPkg: String? = null
-        var lastTs = 0L
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            val pkg = e.packageName ?: continue
-            if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED && e.timeStamp > lastTs) {
-                lastTs = e.timeStamp
-                lastPkg = pkg
-            }
-        }
-        return lastPkg
-    }
+        analyzeToday(context, end).sessions
 
     /** 近 [days] 天内有前台活跃记录的应用包名集合 */
     fun activePackages(context: Context, days: Int = 7): Set<String> {

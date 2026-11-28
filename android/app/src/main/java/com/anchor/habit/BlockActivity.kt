@@ -1,7 +1,6 @@
 package com.anchor.habit
 
 import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -12,8 +11,13 @@ import android.view.WindowManager
  */
 class BlockActivity : Activity() {
 
+    companion object {
+        var instance: BlockActivity? = null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        instance = this
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val pkg = intent.getStringExtra("packageName") ?: ""
@@ -30,14 +34,13 @@ class BlockActivity : Activity() {
         )
     }
 
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
     private fun returnHome() {
-        runCatching {
-            val launch = packageManager.getLaunchIntentForPackage(packageName)
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                startActivity(launch)
-            }
-        }
+        HomeNav.goHome(this)
         finish()
     }
 
