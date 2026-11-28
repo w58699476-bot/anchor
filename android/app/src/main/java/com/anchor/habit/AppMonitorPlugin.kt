@@ -131,7 +131,7 @@ class AppMonitorPlugin : Plugin() {
         try {
             val rulesJson = call.getArray("rules")?.toString() ?: "[]"
             val quote = call.getString("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
-            val coins = call.getInt("coins", 0)
+            val coins = call.getInt("coins", 0) ?: 0
             RulesStore.save(context, rulesJson, quote, coins)
             val intent = Intent(context, AppMonitorService::class.java)
             intent.action = AppMonitorService.ACTION_START
@@ -150,7 +150,7 @@ class AppMonitorPlugin : Plugin() {
         try {
             val rulesJson = call.getArray("rules")?.toString() ?: "[]"
             val quote = call.getString("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
-            val coins = call.getInt("coins", 0)
+            val coins = call.getInt("coins", 0) ?: 0
             // 先落盘，让无障碍服务/守护服务立即读取
             RulesStore.save(context, rulesJson, quote, coins)
             val intent = Intent(context, AppMonitorService::class.java)

@@ -53,7 +53,7 @@ class AppMonitorService : Service() {
         if (intent?.hasExtra("rules") != true) return
         val rules = intent.getStringExtra("rules") ?: "[]"
         val quote = intent.getStringExtra("quote") ?: "你在每一个有意识的决定中变得更加有意图。"
-        val coins = intent.getIntExtra("coins", RulesStore.getCoins(this))
+        val coins = intent.getIntExtra("coins", 0)
         RulesStore.save(this, rules, quote, coins)
     }
 
