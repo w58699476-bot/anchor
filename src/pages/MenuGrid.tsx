@@ -1,12 +1,14 @@
 import React from 'react'
 import {
   BookOpen,
+  CalendarClock,
   Gift,
   GraduationCap,
   ListChecks,
   Quote,
   Settings,
   ShieldCheck,
+  Sparkles,
   StickyNote,
   TrendingUp,
   Wallet,
@@ -16,6 +18,8 @@ import {
 import type { LucideIcon } from 'lucide-react'
 
 const ITEMS: { name: string; target: string; icon: LucideIcon; bg: string; fg: string }[] = [
+  { name: '习惯培养', target: 'habits', icon: Sparkles, bg: '#E6F4EA', fg: '#137333' },
+  { name: '习惯日程', target: 'schedule', icon: CalendarClock, bg: '#E8F0FE', fg: '#0B57D0' },
   { name: '学习区', target: 'study', icon: GraduationCap, bg: '#E8F0FE', fg: '#0B57D0' },
   { name: '每日必办', target: 'todos', icon: ListChecks, bg: '#E6F4EA', fg: '#137333' },
   { name: '日记随笔', target: 'diary', icon: BookOpen, bg: '#FCE8E6', fg: '#B3261E' },

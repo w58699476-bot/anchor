@@ -15,12 +15,14 @@ import { BankPage } from './pages/BankPage'
 import { MenuGrid } from './pages/MenuGrid'
 import { DiaryPage, QuotesPage, MemosPage, BoredomPage, FinancePage } from './pages/ModulePages'
 import { MonitorPage, BlockOverlay } from './pages/MonitorPage'
+import { HabitsPage } from './pages/HabitsPage'
+import { SchedulePage } from './pages/SchedulePage'
 import type { MonitoredApp } from './types'
 import { FireLayer } from './views/FireLayer'
 import { EncouragementBar } from './views/EncouragementBar'
 
 type PageId = 'today' | 'note' | 'growth' | 'settings'
-type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank' | 'monitor'
+type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank' | 'monitor' | 'habits' | 'schedule'
 
 const TABS: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'today', label: '今日', icon: CalendarDays },
@@ -152,7 +154,7 @@ export default function App() {
 
   const navigate = (target: string) => {
     setMenuOpen(false)
-    if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank' || target === 'monitor') {
+    if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank' || target === 'monitor' || target === 'habits' || target === 'schedule') {
       setOverlay(target)
     } else if (target === 'growth' || target === 'settings' || target === 'note') {
       setOverlay(null)
@@ -231,6 +233,8 @@ export default function App() {
             {overlay === 'finance' && <FinancePage onBack={() => setOverlay(null)} />}
             {overlay === 'bank' && <BankPage onBack={() => setOverlay(null)} />}
             {overlay === 'monitor' && <MonitorPage onBack={() => setOverlay(null)} onShowBlock={(app) => setBlockedApp(app)} />}
+            {overlay === 'habits' && <HabitsPage onBack={() => setOverlay(null)} />}
+            {overlay === 'schedule' && <SchedulePage onBack={() => setOverlay(null)} />}
           </div>
         </OverlayErrorBoundary>
       )}

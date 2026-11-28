@@ -141,3 +141,34 @@ export interface NativeStatus {
   error: string | null
   syncedCount: number
 }
+
+export type ScheduleSlot = 'morning' | 'afternoon' | 'evening'
+
+export interface HabitCard {
+  id: string
+  name: string
+  wishes: string[]
+  normalAction: string
+  fallbackAction: string
+  unit: string
+  totalTarget: number
+  normalValue: number
+  fallbackValue: number
+  currentValue: number
+  normalCoins: number
+  fallbackCoins: number
+  streak: number
+  lastCompletedDate?: string
+  color: string
+  createdAt: number
+}
+
+export interface ScheduledHabit {
+  id: string
+  habitId: string
+  slot: ScheduleSlot
+  order: number
+  timeTag?: string
+  completedDate?: string
+  completedMode?: 'normal' | 'fallback'
+}

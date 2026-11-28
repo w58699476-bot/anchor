@@ -4,7 +4,8 @@ import type { TrackId, ViewMode } from '../types'
 import { useApp } from '../store'
 import { StarfieldArc } from '../views/StarfieldArc'
 import { LiquidCapsule } from '../views/LiquidCapsule'
-import { PageShell } from './shared'
+import { HabitArc } from '../views/HabitArc'
+import { PageShell, dayStr } from './shared'
 
 const LEVELS = [
   { label: '保底', x: 1.0 },
@@ -13,7 +14,7 @@ const LEVELS = [
 ]
 
 export function GrowthPage({ onBack }: { onBack: () => void }) {
-  const { tracks, checkIn, setInvestLevel, pushFire } = useApp()
+  const { tracks, checkIn, setInvestLevel, pushFire, habits, scheduledHabits, scheduleHabit, completeScheduledHabit } = useApp()
   const [views, setViews] = useState<Record<TrackId, ViewMode>>({
     english: 'arc',
     professional: 'arc',
@@ -26,6 +27,13 @@ export function GrowthPage({ onBack }: { onBack: () => void }) {
     const r = el.getBoundingClientRect()
     pushFire({ from: { x: r.left + r.width / 2, y: r.top + r.height / 2 }, to: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, color: tracks[id].color })
     checkIn(id)
+  }
+
+  const doComplete = (habitId: string, mode: 'normal' | 'fallback', from: { x: number; y: number }) => {
+    const today = dayStr(new Date())
+    let sch = scheduledHabits.find((x) => x.habitId === habitId && x.completedDate !== today)
+    if (!sch) sch = scheduleHabit(habitId, 'morning')
+    if (sch) completeScheduledHabit(sch.id, mode, from)
   }
 
   return (
@@ -85,6 +93,21 @@ export function GrowthPage({ onBack }: { onBack: () => void }) {
             </div>
           )
         })}
+
+        {habits.length > 0 && (
+          <>
+            <h2 className="t-section" style={{ color: 'var(--text2)' }}>习惯复利</h2>
+            {habits.map((h) => (
+              <div key={h.id} className="card flex flex-col gap-2 p-5">
+                <div className="flex items-center gap-2">
+                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: h.color }} />
+                  <h3 className="t-card" style={{ fontWeight: 600 }}>{h.name}</h3>
+                </div>
+                <HabitArc habit={h} onNormal={(from) => doComplete(h.id, 'normal', from)} onFallback={(from) => doComplete(h.id, 'fallback', from)} />
+              </div>
+            ))}
+          </>
+        )}
       </div>
     </PageShell>
   )

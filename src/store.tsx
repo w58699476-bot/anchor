@@ -5,10 +5,13 @@ import type {
   DockItem,
   Encouragement,
   FireEvent,
+  HabitCard,
   Memo,
   MonitoredApp,
   NativeStatus,
   Quote,
+  ScheduledHabit,
+  ScheduleSlot,
   Settings,
   Task,
   Track,
@@ -102,6 +105,8 @@ interface PersistedState {
   monitoredApps: MonitoredApp[]
   usageLogs: UsageLog[]
   blockFlags: Record<string, boolean>
+  habits: HabitCard[]
+  scheduledHabits: ScheduledHabit[]
 }
 
 function seedTasks(): Task[] {
@@ -156,6 +161,8 @@ function defaultPersisted(): PersistedState {
     monitoredApps: [],
     usageLogs: [],
     blockFlags: {},
+    habits: [],
+    scheduledHabits: [],
   }
 }
 
@@ -180,6 +187,8 @@ function load(): PersistedState {
       monitoredApps: (parsed.monitoredApps ?? base.monitoredApps).filter((a) => !LEGACY_PLACEHOLDER_IDS.includes(a.id)),
       usageLogs: parsed.usageLogs ?? base.usageLogs,
       blockFlags: parsed.blockFlags ?? base.blockFlags,
+      habits: parsed.habits ?? base.habits,
+      scheduledHabits: parsed.scheduledHabits ?? base.scheduledHabits,
     }
   } catch {
     return base
@@ -201,6 +210,8 @@ interface AppContextValue {
   monitoredApps: MonitoredApp[]
   usageLogs: UsageLog[]
   blockFlags: Record<string, boolean>
+  habits: HabitCard[]
+  scheduledHabits: ScheduledHabit[]
   fires: FireEvent[]
   encouragement: Encouragement | null
   nativeStatus: NativeStatus
@@ -248,6 +259,17 @@ interface AppContextValue {
   removeMonitoredApp: (id: string) => void
   setAppIconUrl: (id: string, iconUrl: string) => void
   syncNativeUsage: (stats: { packageName: string; seconds: number; buckets?: number[] }[]) => void
+
+  addHabit: (data: Omit<HabitCard, 'id' | 'currentValue' | 'streak' | 'createdAt'>) => HabitCard
+  updateHabit: (id: string, patch: Partial<HabitCard>) => void
+  addHabitWish: (habitId: string, wish: string) => void
+  removeHabitWish: (habitId: string, index: number) => void
+  removeHabit: (id: string) => void
+  scheduleHabit: (habitId: string, slot: ScheduleSlot, timeTag?: string) => ScheduledHabit | undefined
+  moveScheduledHabit: (scheduleId: string, targetSlot: ScheduleSlot, targetIndex?: number) => void
+  updateScheduledTimeTag: (scheduleId: string, timeTag: string) => void
+  removeScheduledHabit: (scheduleId: string) => void
+  completeScheduledHabit: (scheduleId: string, mode: 'normal' | 'fallback', from: { x: number; y: number }) => void
 
   pushFire: (f: Omit<FireEvent, 'id'>) => void
   removeFire: (id: string) => void
@@ -633,6 +655,80 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ...s, monitoredApps: apps, usageLogs }
     })
 
+  const addHabit = (data: Omit<HabitCard, 'id' | 'currentValue' | 'streak' | 'createdAt'>): HabitCard => {
+    const habit: HabitCard = { ...data, id: uid(), currentValue: 0, streak: 0, createdAt: Date.now() }
+    setState((s) => ({ ...s, habits: [...s.habits, habit] }))
+    return habit
+  }
+
+  const updateHabit = (id: string, patch: Partial<HabitCard>) =>
+    setState((s) => ({ ...s, habits: s.habits.map((h) => (h.id === id ? { ...h, ...patch } : h)) }))
+
+  const addHabitWish = (habitId: string, wish: string) => {
+    if (!wish.trim()) return
+    setState((s) => ({ ...s, habits: s.habits.map((h) => (h.id === habitId ? { ...h, wishes: [...h.wishes, wish.trim()] } : h)) }))
+  }
+
+  const removeHabitWish = (habitId: string, index: number) =>
+    setState((s) => ({ ...s, habits: s.habits.map((h) => (h.id === habitId ? { ...h, wishes: h.wishes.filter((_, i) => i !== index) } : h)) }))
+
+  const removeHabit = (id: string) =>
+    setState((s) => ({
+      ...s,
+      habits: s.habits.filter((h) => h.id !== id),
+      scheduledHabits: s.scheduledHabits.filter((x) => x.habitId !== id),
+    }))
+
+  const scheduleHabit = (habitId: string, slot: ScheduleSlot, timeTag?: string): ScheduledHabit | undefined => {
+    const existing = state.scheduledHabits.find((x) => x.habitId === habitId && x.slot === slot)
+    if (existing) return existing
+    const sch: ScheduledHabit = { id: uid(), habitId, slot, order: state.scheduledHabits.filter((x) => x.slot === slot).length, timeTag }
+    setState((s) => ({ ...s, scheduledHabits: [...s.scheduledHabits, sch] }))
+    return sch
+  }
+
+  const moveScheduledHabit = (scheduleId: string, targetSlot: ScheduleSlot, targetIndex?: number) =>
+    setState((s) => {
+      const arr = s.scheduledHabits.map((x) => ({ ...x }))
+      const idx = arr.findIndex((x) => x.id === scheduleId)
+      if (idx < 0) return s
+      const [moved] = arr.splice(idx, 1)
+      moved.slot = targetSlot
+      const slotItems = arr.filter((x) => x.slot === targetSlot).sort((a, b) => a.order - b.order)
+      const insertAt = targetIndex == null ? slotItems.length : Math.max(0, Math.min(targetIndex, slotItems.length))
+      slotItems.splice(insertAt, 0, moved)
+      slotItems.forEach((x, i) => { x.order = i })
+      const rest = arr.filter((x) => x.slot !== targetSlot)
+      return { ...s, scheduledHabits: [...rest, ...slotItems] }
+    })
+
+  const updateScheduledTimeTag = (scheduleId: string, timeTag: string) =>
+    setState((s) => ({ ...s, scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, timeTag } : x)) }))
+
+  const removeScheduledHabit = (scheduleId: string) =>
+    setState((s) => ({ ...s, scheduledHabits: s.scheduledHabits.filter((x) => x.id !== scheduleId) }))
+
+  const completeScheduledHabit = (scheduleId: string, mode: 'normal' | 'fallback', from: { x: number; y: number }) => {
+    const today = dayStr(new Date())
+    const sch = state.scheduledHabits.find((x) => x.id === scheduleId)
+    if (!sch || sch.completedDate === today) return
+    const habit = state.habits.find((h) => h.id === sch.habitId)
+    if (!habit) return
+    const coins = mode === 'normal' ? habit.normalCoins : habit.fallbackCoins
+    const value = mode === 'normal' ? habit.normalValue : habit.fallbackValue
+    const newValue = habit.currentValue + value
+    const streak = habit.lastCompletedDate === today ? habit.streak : habit.streak + 1
+    setState((s) => ({
+      ...s,
+      coins: s.coins + coins,
+      habits: s.habits.map((h) => (h.id === habit.id ? { ...h, currentValue: newValue, streak, lastCompletedDate: today } : h)),
+      scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, completedDate: today, completedMode: mode } : x)),
+    }))
+    pushFire({ from, to: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, color: habit.color })
+    const pct = (newValue / Math.max(1, habit.totalTarget)) * 100
+    showEncouragement({ text: `+${coins} 金币 · ${habit.name} ${newValue}/${habit.totalTarget} ${habit.unit}（${pct.toFixed(2)}%）`, source: '习惯打卡', kind: 'quote' })
+  }
+
   const pushFire = useCallback((f: Omit<FireEvent, 'id'>) => {
     const id = uid()
     setFires((fs) => [...fs, { ...f, id }])
@@ -738,6 +834,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     removeMonitoredApp,
     setAppIconUrl,
     syncNativeUsage,
+    addHabit,
+    updateHabit,
+    addHabitWish,
+    removeHabitWish,
+    removeHabit,
+    scheduleHabit,
+    moveScheduledHabit,
+    updateScheduledTimeTag,
+    removeScheduledHabit,
+    completeScheduledHabit,
     pushFire,
     removeFire,
     showEncouragement,
