@@ -1,8 +1,9 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ArrowLeft, Check, Plus } from 'lucide-react'
 import type { ThemeId } from '../types'
 import { THEMES } from '../data'
 import { useApp } from '../store'
+import { canRequestPackageInstalls, openInstallUnknownAppsSettings, downloadAndInstallApk } from '../nativeMonitor'
 
 const THEME_SQUARE: Record<ThemeId, { bg: string; letter: string; letterGradient?: boolean }> = {
   system: { bg: '#FFFFFF', letter: '#1F1F1F', letterGradient: true },
@@ -26,6 +27,103 @@ const TARGET_NAMES: Record<string, string> = {
   bank: '愿望商店',
   growth: '复利成长',
   settings: '设置',
+}
+
+const GH_PREFIX_KEY = 'anchor.gh.prefix'
+
+interface RemoteVersion {
+  version: string
+  buildTime: number
+  message: string
+}
+
+function UpdatePanel() {
+  const [prefix, setPrefix] = useState(() => {
+    try { return localStorage.getItem(GH_PREFIX_KEY) || '' } catch { return '' }
+  })
+  const [checking, setChecking] = useState(false)
+  const [remote, setRemote] = useState<RemoteVersion | null>(null)
+  const [downloading, setDownloading] = useState(false)
+  const [percent, setPercent] = useState(0)
+  const [error, setError] = useState('')
+
+  const repo = __GITHUB_REPO__
+  const commit = __APP_COMMIT__
+
+  const versionUrl = () => `${prefix}https://github.com/${repo}/releases/download/latest/version.json?t=${Date.now()}`
+
+  const check = async () => {
+    setChecking(true)
+    setError('')
+    setRemote(null)
+    try {
+      const res = await fetch(versionUrl())
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      setRemote((await res.json()) as RemoteVersion)
+    } catch (e) {
+      setError('检查更新失败：' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const hasUpdate = !!remote && !!remote.version && remote.version !== commit
+
+  const download = async () => {
+    setError('')
+    setDownloading(true)
+    setPercent(0)
+    try {
+      const ok = await canRequestPackageInstalls()
+      if (!ok) {
+        setError('需要先授权「安装未知应用」，已为你跳转系统设置')
+        await openInstallUnknownAppsSettings()
+        setDownloading(false)
+        return
+      }
+      const apkUrl = `${prefix}https://github.com/${repo}/releases/download/latest/app-debug.apk`
+      await downloadAndInstallApk(apkUrl, (p) => setPercent(p))
+    } catch (e) {
+      setError('下载失败：' + (e instanceof Error ? e.message : String(e)))
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  return (
+    <div className="card flex flex-col gap-3 p-5" style={{ background: 'var(--surface-high)', marginTop: 24 }}>
+      <div className="flex items-center justify-between">
+        <p className="t-card" style={{ color: 'var(--text)' }}>应用更新</p>
+        <span className="t-small tabular" style={{ color: 'var(--text3)' }}>构建 {commit}</span>
+      </div>
+      <input
+        className="chip"
+        placeholder="GitHub 下载加速前缀（留空直连）"
+        value={prefix}
+        onChange={(e) => { setPrefix(e.target.value); try { localStorage.setItem(GH_PREFIX_KEY, e.target.value) } catch { /* ignore */ } }}
+        style={{ color: 'var(--text)' }}
+      />
+      <button className="chip" onClick={check} disabled={checking} style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}>
+        {checking ? '检查中…' : '检查更新'}
+      </button>
+      {error && <p className="t-small" style={{ color: '#B3261E', wordBreak: 'break-word' }}>{error}</p>}
+      {hasUpdate && remote && (
+        <div className="flex flex-col gap-2">
+          <p className="t-label" style={{ color: 'var(--text2)' }}>发现新版本：{remote.version}</p>
+          {remote.message && <p className="t-small" style={{ color: 'var(--text3)', wordBreak: 'break-word' }}>更新日志：{remote.message}</p>}
+          <button className="chip" onClick={download} disabled={downloading} style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}>
+            {downloading ? `下载中 ${percent}%` : '立即下载并安装（约 15MB）'}
+          </button>
+          {downloading && (
+            <div style={{ height: 6, borderRadius: 3, background: 'var(--surface)', overflow: 'hidden' }}>
+              <div style={{ height: '100%', width: `${percent}%`, background: 'var(--primary)', borderRadius: 3 }} />
+            </div>
+          )}
+        </div>
+      )}
+      {remote && !hasUpdate && <p className="t-label" style={{ color: '#137333' }}>已是最新版本</p>}
+    </div>
+  )
 }
 
 export function SettingsPage({ onBack }: { onBack: () => void }) {
@@ -228,6 +326,9 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             ))}
           </div>
         </div>
+
+        {/* 应用更新 */}
+        <UpdatePanel />
 
         {/* save */}
         <button

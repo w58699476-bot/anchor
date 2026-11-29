@@ -10,22 +10,32 @@ import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.util.Base64
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 
 @CapacitorPlugin(name = "AppMonitor")
 class AppMonitorPlugin : Plugin() {
+
+    private val handler = Handler(Looper.getMainLooper())
 
     @PluginMethod
     override fun checkPermissions(call: PluginCall) {
@@ -172,6 +182,58 @@ class AppMonitorPlugin : Plugin() {
         call.resolve(ret)
     }
 
+    @PluginMethod
+    fun canRequestPackageInstalls(call: PluginCall) {
+        val ret = JSObject()
+        ret.put(
+            "canRequest",
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.packageManager.canRequestPackageInstalls() else true,
+        )
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun openInstallUnknownAppsSettings(call: PluginCall) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")),
+                )
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("无法打开安装未知应用设置", e)
+        }
+    }
+
+    @PluginMethod
+    fun downloadAndInstallApk(call: PluginCall) {
+        val url = call.getString("url")
+        if (url == null || url.isBlank()) {
+            call.reject("缺少下载地址")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            call.reject("需要先授权安装未知应用")
+            return
+        }
+        val authorization = call.getString("authorization")
+        Thread {
+            try {
+                downloadApk(url, authorization)
+                val apkFile = File(context.externalCacheDir ?: context.cacheDir, "anchor-update.apk")
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
+                val intent = Intent(Intent.ACTION_VIEW)
+                intent.setDataAndType(uri, "application/vnd.android.package-archive")
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                context.startActivity(intent)
+                handler.post { call.resolve() }
+            } catch (e: Exception) {
+                handler.post { call.reject("下载或安装失败", e) }
+            }
+        }.start()
+    }
+
     /**
      * 合并 UsageEvents（近 7 天活跃应用）与 PackageManager.queryIntentActivities
      * （ACTION_MAIN + CATEGORY_LAUNCHER），排除自身包名，提取 96×96 Base64 真实图标，
@@ -203,6 +265,64 @@ class AppMonitorPlugin : Plugin() {
         for (pkg in active) add(pkg)
 
         return arr
+    }
+
+    private fun downloadApk(url: String, authorization: String?) {
+        var conn: HttpURLConnection? = null
+        try {
+            var currentUrl = url
+            var redirects = 0
+            while (redirects < 5) {
+                val c = URL(currentUrl).openConnection() as HttpURLConnection
+                conn = c
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 15000
+                c.readTimeout = 30000
+                c.setRequestProperty("User-Agent", "Anchor/1.0")
+                if (!authorization.isNullOrEmpty()) c.setRequestProperty("Authorization", authorization)
+                val code = c.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == 307 || code == 308) {
+                    val loc = c.getHeaderField("Location") ?: throw Exception("重定向缺少 Location")
+                    c.disconnect()
+                    currentUrl = if (loc.startsWith("http")) loc else URL(URL(currentUrl), loc).toString()
+                    redirects++
+                    continue
+                }
+                break
+            }
+            val connection = conn ?: throw Exception("连接失败")
+            val total = connection.contentLengthLong
+            val inStream = connection.inputStream
+            val file = File(context.externalCacheDir ?: context.cacheDir, "anchor-update.apk")
+            file.parentFile?.mkdirs()
+            val outStream = FileOutputStream(file)
+            try {
+                val buf = ByteArray(8192)
+                var downloaded = 0L
+                var lastPercent = -1
+                while (true) {
+                    val read = inStream.read(buf)
+                    if (read == -1) break
+                    outStream.write(buf, 0, read)
+                    downloaded += read
+                    if (total > 0) {
+                        val percent = ((downloaded * 100) / total).toInt()
+                        if (percent != lastPercent) {
+                            lastPercent = percent
+                            val data = JSObject()
+                            data.put("percent", percent)
+                            handler.post { notifyListeners("apkDownloadProgress", data) }
+                        }
+                    }
+                }
+                outStream.flush()
+            } finally {
+                try { outStream.close() } catch (_: Exception) {}
+                try { inStream.close() } catch (_: Exception) {}
+            }
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
     }
 
     private fun hasUsageAccess(): Boolean {

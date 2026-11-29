@@ -50,6 +50,9 @@ interface AppMonitorNative {
   startMonitoring(options: { rules: BlockingRule[]; quote: string; coins: number }): Promise<void>
   syncBlockingRules(options: { rules: BlockingRule[]; quote: string; coins: number }): Promise<void>
   consumePendingAdjustments(): Promise<{ adjustments: PendingAdjustment[] }>
+  canRequestPackageInstalls(): Promise<{ canRequest: boolean }>
+  openInstallUnknownAppsSettings(): Promise<void>
+  downloadAndInstallApk(options: { url: string }): Promise<void>
 }
 
 const AppMonitor = registerPlugin<AppMonitorNative>('AppMonitor')
@@ -132,4 +135,34 @@ export async function consumePendingAdjustments(): Promise<PendingAdjustment[]> 
   if (!isNative()) return []
   const r = await AppMonitor.consumePendingAdjustments()
   return r.adjustments ?? []
+}
+
+/** 检测是否已授权「安装未知应用」 */
+export async function canRequestPackageInstalls(): Promise<boolean> {
+  if (!isNative()) return true
+  const r = await AppMonitor.canRequestPackageInstalls()
+  return r.canRequest
+}
+
+/** 跳转系统「安装未知应用」授权页 */
+export async function openInstallUnknownAppsSettings(): Promise<void> {
+  if (!isNative()) return
+  await AppMonitor.openInstallUnknownAppsSettings()
+}
+
+/** 下载 APK 并唤起系统安装器，实时回传下载百分比 */
+export async function downloadAndInstallApk(url: string, onProgress?: (percent: number) => void): Promise<void> {
+  if (!isNative()) return
+  const handler = onProgress
+    ? (e: Event) => {
+        const detail = (e as CustomEvent).detail
+        onProgress(typeof detail?.percent === 'number' ? detail.percent : 0)
+      }
+    : undefined
+  if (handler) window.addEventListener('apkDownloadProgress', handler)
+  try {
+    await AppMonitor.downloadAndInstallApk({ url })
+  } finally {
+    if (handler) window.removeEventListener('apkDownloadProgress', handler)
+  }
 }

@@ -5,6 +5,9 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -41,6 +44,27 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
+
+      - name: Generate version.json
+        run: |
+          mkdir -p android/app/build/outputs/apk/debug
+          jq -n \
+            --arg version "${GITHUB_SHA::7}" \
+            --arg buildTime "$(date +%s%3N)" \
+            --arg message "$(git log -1 --pretty=%s)" \
+            '{version: $version, buildTime: ($buildTime|tonumber), message: $message}' \
+            > android/app/build/outputs/apk/debug/version.json
+
+      - name: Release to latest
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build
+          prerelease: false
+          make_latest: true
+          files: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/version.json
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
