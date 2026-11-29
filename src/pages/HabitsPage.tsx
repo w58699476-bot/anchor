@@ -45,11 +45,13 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
   const [wishInput, setWishInput] = useState('')
   const [estimate, setEstimate] = useState<HabitEstimate | null>(null)
   const [scheduleFor, setScheduleFor] = useState<string | null>(null)
+  const [addingWishFor, setAddingWishFor] = useState<string | null>(null)
+  const [wishText, setWishText] = useState('')
 
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }))
 
-  const runEstimate = () => {
-    const r = estimateHabitGoal(settings.deepseekKey, { name: draft.name, wishes: draft.wishes, normalAction: draft.normalAction, fallbackAction: draft.fallbackAction })
+  const runEstimate = async () => {
+    const r = await estimateHabitGoal(settings.deepseekKey, { name: draft.name, wishes: draft.wishes, normalAction: draft.normalAction, fallbackAction: draft.fallbackAction })
     setEstimate(r)
     set({ normalValue: String(r.normalValue), unit: r.unit, fallbackValue: String(r.fallbackValue), totalTarget: String(r.totalTarget), normalCoins: String(r.normalCoins), fallbackCoins: String(r.fallbackCoins) })
   }
@@ -70,7 +72,7 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
   }
 
   const generate = () => {
-    const habit = addHabit({
+    addHabit({
       name: draft.name.trim(),
       wishes: draft.wishes,
       normalAction: draft.normalAction.trim(),
@@ -84,8 +86,6 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
       color: PALETTE[habits.length % PALETTE.length],
     })
     setWizard(false)
-    // 生成后默认排入早晨
-    if (habit) scheduleHabit(habit.id, 'morning')
   }
 
   const addWish = () => {
@@ -117,10 +117,7 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
                 </span>
               </div>
 
-              <div style={{ height: 6, borderRadius: 3, background: 'var(--surface)', overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: `${pct(h)}%`, background: h.color, borderRadius: 3 }} />
-              </div>
-
+              {/* 明确愿望 */}
               <div className="flex flex-col gap-1">
                 <span className="t-label" style={{ color: 'var(--text3)' }}>明确愿望</span>
                 {h.wishes.length === 0 ? (
@@ -133,7 +130,33 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
                     </div>
                   ))
                 )}
-                <button className="chip self-start" onClick={() => addHabitWish(h.id, `愿望 ${h.wishes.length + 1}`)}>+ 添加愿望</button>
+                {addingWishFor === h.id ? (
+                  <div className="flex items-center gap-2">
+                    <input className="chip flex-1" placeholder="输入愿望" value={wishText} onChange={(e) => setWishText(e.target.value)} autoFocus />
+                    <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => { if (wishText.trim()) addHabitWish(h.id, wishText.trim()); setWishText(''); setAddingWishFor(null) }}>确认</button>
+                    <button className="chip" onClick={() => { setWishText(''); setAddingWishFor(null) }}>取消</button>
+                  </div>
+                ) : (
+                  <button className="chip self-start" onClick={() => { setWishText(''); setAddingWishFor(h.id) }}>+ 添加愿望</button>
+                )}
+              </div>
+
+              <div style={{ height: 6, borderRadius: 3, background: 'var(--surface)', overflow: 'hidden' }}>
+                <div style={{ height: '100%', width: `${pct(h)}%`, background: h.color, borderRadius: 3 }} />
+              </div>
+
+              {/* 双列胶囊对比 */}
+              <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1 p-3" style={{ background: '#E8F0FE', borderRadius: 14 }}>
+                  <span className="t-label" style={{ color: '#0B57D0', fontWeight: 600 }}>正常水准</span>
+                  <span className="t-body tabular" style={{ color: 'var(--text)' }}>+{h.normalValue} {h.unit}</span>
+                  <span className="t-small tabular" style={{ color: 'var(--text3)' }}>{((h.normalValue / Math.max(1, h.totalTarget)) * 100).toFixed(2)}% · +{h.normalCoins} 金币</span>
+                </div>
+                <div className="flex flex-col gap-1 p-3" style={{ background: '#F1F3F4', borderRadius: 14 }}>
+                  <span className="t-label" style={{ color: 'var(--text2)', fontWeight: 600 }}>保底水准</span>
+                  <span className="t-body tabular" style={{ color: 'var(--text)' }}>+{h.fallbackValue} {h.unit}</span>
+                  <span className="t-small tabular" style={{ color: 'var(--text3)' }}>{((h.fallbackValue / Math.max(1, h.totalTarget)) * 100).toFixed(2)}% · +{h.fallbackCoins} 金币</span>
+                </div>
               </div>
 
               <div className="flex items-center gap-2">

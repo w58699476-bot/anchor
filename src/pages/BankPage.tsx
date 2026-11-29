@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Coins, Gamepad2, ShoppingBag } from 'lucide-react'
-import type { MonitoredApp } from '../types'
 import { useApp } from '../store'
+import { AppAvatar } from '../components/AppAvatar'
 import { PageShell } from './shared'
 
 function countdownToMidnight(): string {
@@ -12,12 +12,6 @@ function countdownToMidnight(): string {
   const m = Math.floor((diff % 3600000) / 60000)
   const s = Math.floor((diff % 60000) / 1000)
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
-function isEntertainment(app: MonitoredApp): boolean {
-  const p = app.packageName.toLowerCase()
-  const n = app.name
-  return /game|sgame/.test(p) || n.includes('游戏') || /aweme|douyin|bilibili|video/.test(p) || n.includes('视频') || n.includes('抖音')
 }
 
 const REDEEM_OPTIONS = [
@@ -38,7 +32,7 @@ export function BankPage({ onBack }: { onBack: () => void }) {
     return () => window.clearInterval(id)
   }, [])
 
-  const funApps = monitoredApps.filter(isEntertainment)
+  const funApps = monitoredApps
 
   return (
     <PageShell title="个人银行" onBack={onBack}>
@@ -103,9 +97,12 @@ export function BankPage({ onBack }: { onBack: () => void }) {
                 const remainMin = Math.max(0, app.dailyLimitMinutes - usedMin)
                 return (
                   <div key={app.id} className="card flex flex-col gap-2 p-4">
-                    <div className="flex items-center justify-between">
-                      <span className="t-body" style={{ color: 'var(--text)' }}>{app.name}</span>
-                      <span className="t-label tabular" style={{ color: 'var(--text3)' }}>今日剩余 {remainMin} 分钟</span>
+                    <div className="flex items-center gap-3">
+                      <AppAvatar app={app} size={40} />
+                      <div className="min-w-0 flex-1">
+                        <span className="t-body" style={{ color: 'var(--text)' }}>{app.name}</span>
+                        <p className="t-small tabular" style={{ color: 'var(--text3)' }}>今日剩余 {remainMin} 分钟</p>
+                      </div>
                     </div>
                     <div className="flex gap-2">
                       {REDEEM_OPTIONS.map((r) => (

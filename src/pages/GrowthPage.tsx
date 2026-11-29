@@ -20,6 +20,7 @@ export function GrowthPage({ onBack }: { onBack: () => void }) {
     professional: 'arc',
     finance: 'capsule',
   })
+  const [showTracks, setShowTracks] = useState(false)
 
   const trackList: TrackId[] = ['english', 'professional', 'finance']
 
@@ -36,6 +37,57 @@ export function GrowthPage({ onBack }: { onBack: () => void }) {
     if (sch) completeScheduledHabit(sch.id, mode, from)
   }
 
+  const renderTrack = (id: TrackId) => {
+    const t = tracks[id]
+    return (
+      <div key={id} className="card flex flex-col gap-3 p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="t-card" style={{ fontWeight: 600 }}>{t.name}</h3>
+            <p className="t-label" style={{ color: 'var(--text3)' }}>{t.subtitle} · 连续 {t.streak} 天</p>
+          </div>
+          <div className="flex items-center gap-1">
+            {(['arc', 'capsule'] as ViewMode[]).map((v) => (
+              <button
+                key={v}
+                onClick={() => setViews((p) => ({ ...p, [id]: v }))}
+                className="chip"
+                style={{ padding: '6px 12px', background: views[id] === v ? 'var(--primary)' : undefined, color: views[id] === v ? 'var(--primary-ink)' : undefined }}
+              >
+                {v === 'arc' ? '星空' : '胶囊'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex justify-center">{views[id] === 'arc' ? <StarfieldArc track={t} /> : <LiquidCapsule track={t} />}</div>
+
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            {LEVELS.map((l) => (
+              <button
+                key={l.x}
+                onClick={() => setInvestLevel(id, l.x)}
+                className="chip"
+                style={{ padding: '6px 12px', background: t.investLevel === l.x ? 'var(--primary)' : undefined, color: t.investLevel === l.x ? 'var(--primary-ink)' : undefined }}
+              >
+                {l.label} {l.x}×
+              </button>
+            ))}
+          </div>
+          <button
+            className="chip"
+            style={{ background: t.color, color: '#1F1F1F', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+            onClick={(e) => checkInTrack(id, e.currentTarget)}
+          >
+            <Flame size={16} strokeWidth={1.75} />
+            打卡
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <PageShell title="复利成长" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
@@ -43,57 +95,7 @@ export function GrowthPage({ onBack }: { onBack: () => void }) {
           每次长期技能学习打卡积攒 <span style={{ color: '#FF6D3F', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Flame size={16} strokeWidth={1.75} />火苗</span>，驱动复利曲线攀升。
         </p>
 
-        {trackList.map((id) => {
-          const t = tracks[id]
-          return (
-            <div key={id} className="card flex flex-col gap-3 p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="t-card" style={{ fontWeight: 600 }}>{t.name}</h3>
-                  <p className="t-label" style={{ color: 'var(--text3)' }}>{t.subtitle} · 连续 {t.streak} 天</p>
-                </div>
-                <div className="flex items-center gap-1">
-                  {(['arc', 'capsule'] as ViewMode[]).map((v) => (
-                    <button
-                      key={v}
-                      onClick={() => setViews((p) => ({ ...p, [id]: v }))}
-                      className="chip"
-                      style={{ padding: '6px 12px', background: views[id] === v ? 'var(--primary)' : undefined, color: views[id] === v ? 'var(--primary-ink)' : undefined }}
-                    >
-                      {v === 'arc' ? '星空' : '胶囊'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex justify-center">{views[id] === 'arc' ? <StarfieldArc track={t} /> : <LiquidCapsule track={t} />}</div>
-
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                  {LEVELS.map((l) => (
-                    <button
-                      key={l.x}
-                      onClick={() => setInvestLevel(id, l.x)}
-                      className="chip"
-                      style={{ padding: '6px 12px', background: t.investLevel === l.x ? 'var(--primary)' : undefined, color: t.investLevel === l.x ? 'var(--primary-ink)' : undefined }}
-                    >
-                      {l.label} {l.x}×
-                    </button>
-                  ))}
-                </div>
-                <button
-                  className="chip"
-                  style={{ background: t.color, color: '#1F1F1F', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                  onClick={(e) => checkInTrack(id, e.currentTarget)}
-                >
-                  <Flame size={16} strokeWidth={1.75} />
-                  打卡
-                </button>
-              </div>
-            </div>
-          )
-        })}
-
+        {/* 习惯复利（置顶） */}
         {habits.length > 0 && (
           <>
             <h2 className="t-section" style={{ color: 'var(--text2)' }}>习惯复利</h2>
@@ -107,6 +109,18 @@ export function GrowthPage({ onBack }: { onBack: () => void }) {
               </div>
             ))}
           </>
+        )}
+
+        {/* 内置示范轨道 */}
+        {habits.length > 0 ? (
+          <div>
+            <button className="chip" style={{ width: '100%' }} onClick={() => setShowTracks((v) => !v)}>
+              内置示范轨道 {showTracks ? '▲ 收起' : '▼ 展开'}
+            </button>
+            {showTracks && <div className="flex flex-col gap-4" style={{ marginTop: 12 }}>{trackList.map(renderTrack)}</div>}
+          </div>
+        ) : (
+          trackList.map(renderTrack)
         )}
       </div>
     </PageShell>

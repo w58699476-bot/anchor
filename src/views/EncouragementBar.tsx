@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Sparkles, X } from 'lucide-react'
+import { Sparkles, RotateCcw, X } from 'lucide-react'
 import { useApp } from '../store'
 import { generateEncouragement } from '../ai'
 
@@ -55,6 +55,15 @@ export function EncouragementBar() {
         >
           {loading ? '…' : <Sparkles size={15} strokeWidth={1.75} />}
         </button>
+        {encouragement.onUndo && (
+          <button
+            onClick={() => { encouragement.onUndo?.(); clearEncouragement() }}
+            className="flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5"
+            style={{ background: 'var(--primary)', color: 'var(--primary-ink)', fontSize: 'var(--fs-label)', fontWeight: 600 }}
+          >
+            <RotateCcw size={14} strokeWidth={1.75} /> 回退
+          </button>
+        )}
         <button
           onClick={clearEncouragement}
           className="text-[1rem] font-light"

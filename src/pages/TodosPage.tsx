@@ -51,6 +51,7 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
                 <div className="flex shrink-0 items-center gap-2">
                   {dl.text && <span className="t-label tabular" style={{ color: dl.urgent ? '#D9604A' : 'var(--text3)', fontWeight: dl.urgent ? 700 : 500 }}>{dl.text}</span>}
                   <span style={{ width: 26, height: 26, borderRadius: '50%', border: '2px solid', borderColor: t.done ? 'var(--primary)' : 'var(--border)', background: t.done ? 'var(--primary)' : 'transparent', color: t.done ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{t.done && <Check size={14} strokeWidth={2.5} />}</span>
+                  {t.done && <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); undoTask(t.id) }}>回退</button>}
                   <button className="t-body" style={{ color: 'var(--text3)' }} onClick={(e) => { e.stopPropagation(); removeTask(t.id) }}><X size={16} strokeWidth={1.75} /></button>
                 </div>
               </div>

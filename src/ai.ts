@@ -64,14 +64,10 @@ const UNIT_BASE: Record<string, { normal: number; total: number }> = {
 }
 
 /**
- * 科学总量与比重智能测算：优先内置本地规则，离线秒出结果。
- * key 保留给可选的 DeepSeek 增强（未实现异步增强时自动仅用本地规则）。
+ * 科学总量与比重智能测算：配置 deepseekKey 时调用 DeepSeek 结合明确愿望测算，
+ * 离线或未填 Key 时回退内置本地规则。
  */
-export function estimateHabitGoal(
-  key: string,
-  params: { name: string; wishes: string[]; normalAction: string; fallbackAction: string },
-): HabitEstimate {
-  void key
+function localEstimate(params: { name: string; wishes: string[]; normalAction: string; fallbackAction: string }): HabitEstimate {
   const text = [params.name, params.normalAction, params.fallbackAction].join(' ')
   const unit = pickUnit(text)
   const base = UNIT_BASE[unit] ?? { normal: 1, total: 66 }
@@ -86,5 +82,53 @@ export function estimateHabitGoal(
     normalCoins: 15,
     fallbackCoins: 3,
     reason,
+  }
+}
+
+export async function estimateHabitGoal(
+  key: string,
+  params: { name: string; wishes: string[]; normalAction: string; fallbackAction: string },
+): Promise<HabitEstimate> {
+  const local = localEstimate(params)
+  if (!key) return local
+  try {
+    const res = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是习惯科学总量测算器。只输出 JSON，不要多余文字。字段：totalTarget(number)、unit(string)、normalValue(number)、fallbackValue(number)、normalCoins(number)、fallbackCoins(number)。',
+          },
+          {
+            role: 'user',
+            content: `习惯名：${params.name}；明确愿望：${params.wishes.join('；')}；量化正常行为：${params.normalAction}；保底行为：${params.fallbackAction}。请给出科学总量与双档激励。`,
+          },
+        ],
+        temperature: 0.2,
+        max_tokens: 300,
+        stream: false,
+      }),
+    })
+    if (!res.ok) return local
+    const data = await res.json()
+    const raw: string = data?.choices?.[0]?.message?.content ?? ''
+    const m = raw.match(/\{[\s\S]*\}/)
+    if (!m) return local
+    const obj = JSON.parse(m[0])
+    return {
+      totalTarget: Number(obj.totalTarget) || local.totalTarget,
+      unit: String(obj.unit || local.unit),
+      normalValue: Number(obj.normalValue) || local.normalValue,
+      fallbackValue: Number(obj.fallbackValue) || local.fallbackValue,
+      normalCoins: Number(obj.normalCoins) || local.normalCoins,
+      fallbackCoins: Number(obj.fallbackCoins) || local.fallbackCoins,
+      reason: 'DeepSeek 结合明确愿望测算',
+    }
+  } catch {
+    return local
   }
 }

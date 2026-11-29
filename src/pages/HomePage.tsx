@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import {
   BookOpen,
   Calendar,
+  CalendarClock,
   Check,
   Clock,
   Coins,
@@ -12,6 +13,7 @@ import {
   Quote,
   Repeat,
   Settings,
+  Sparkles,
   StickyNote,
   Sun,
   TrendingUp,
@@ -36,6 +38,8 @@ const TARGET_ICONS: Record<string, LucideIcon> = {
   bank: Gift,
   growth: TrendingUp,
   settings: Settings,
+  habits: Sparkles,
+  schedule: CalendarClock,
 }
 
 function center(el: HTMLElement) {
@@ -53,12 +57,13 @@ function metaText(t: Task): string {
 }
 
 export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
-  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit } = useApp()
+  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, undoScheduledHabit } = useApp()
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState(false)
   const [focused, setFocused] = useState(false)
 
-  const today = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
+  const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
+  const todayDone = useMemo(() => sortTasks(tasks.filter((t) => t.done && t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === dayStr(new Date()))), [tasks])
 
   const quickAdd = () => {
     if (!input.trim()) return
@@ -171,7 +176,10 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                             {h.name}{sch.timeTag ? ` · ${sch.timeTag}` : ''}
                           </span>
                           {done ? (
-                            <span className="t-small" style={{ color: '#137333', whiteSpace: 'nowrap' }}>{sch.completedMode === 'normal' ? '正常完成' : '保底'}</span>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <span className="t-small" style={{ color: '#137333', whiteSpace: 'nowrap' }}>{sch.completedMode === 'normal' ? '正常完成' : '保底'}</span>
+                              <button className="chip" style={{ padding: '4px 10px' }} onClick={() => undoScheduledHabit(sch.id)}>回退</button>
+                            </div>
                           ) : (
                             <div className="flex shrink-0 gap-1.5">
                               <button className="chip" style={{ padding: '4px 10px', background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={(e) => completeHabit(sch.id, 'normal', e.currentTarget)}>正常 +{h.normalCoins}</button>
@@ -191,60 +199,61 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
         {/* today list */}
         <h2 className="t-section" style={{ color: 'var(--text2)', marginTop: 24 }}>今日推荐</h2>
         <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {today.length === 0 ? (
+          {todayOpen.length === 0 && todayDone.length === 0 ? (
             <div className="card flex flex-col items-center gap-2 p-8" style={{ background: 'var(--surface-high)' }}>
               <Sun size={26} strokeWidth={1.75} style={{ color: 'var(--text3)' }} />
               <p className="t-body" style={{ color: 'var(--text2)' }}>今天没有待办，先添加一个小切片吧。</p>
             </div>
           ) : (
-            today.map((t) => {
-              const dl = deadlineLabel(t.deadline)
-              const meta = metaText(t)
-              return (
-                <div
-                  key={t.id}
-                  className="task-card"
-                  onClick={(e) => (t.done ? undoTask(t.id) : completeTask(t.id, center(e.currentTarget)))}
-                  role="button"
-                >
+            <>
+              {todayOpen.map((t) => {
+                const dl = deadlineLabel(t.deadline)
+                const meta = metaText(t)
+                return (
+                  <div
+                    key={t.id}
+                    className="task-card"
+                    onClick={(e) => completeTask(t.id, center(e.currentTarget))}
+                    role="button"
+                  >
+                    <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
+                    <div className="min-w-0 flex-1">
+                      <div className="t-card" style={{ color: 'var(--text)' }}>{t.title}</div>
+                      <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                        {meta && <span>{meta}</span>}
+                        <Coins size={13} strokeWidth={1.75} />
+                        <span className="tabular">{t.coins}</span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {dl.text && (
+                        <span className="t-small" style={{ background: '#FCE8E6', color: '#B3261E', borderRadius: 9999, padding: '3px 10px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                          {dl.text}
+                        </span>
+                      )}
+                      <span style={{ width: 22, height: 22, borderRadius: '50%', border: '1.8px solid #747775', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }} />
+                    </div>
+                  </div>
+                )
+              })}
+              {todayDone.map((t) => (
+                <div key={t.id} className="task-card" style={{ opacity: 0.65 }}>
                   <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
                   <div className="min-w-0 flex-1">
-                    <div className="t-card" style={{ color: 'var(--text)', textDecoration: t.done ? 'line-through' : 'none', opacity: t.done ? 0.5 : 1 }}>
-                      {t.title}
-                    </div>
+                    <div className="t-card" style={{ color: 'var(--text)', textDecoration: 'line-through' }}>{t.title}</div>
                     <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                      {meta && <span>{meta}</span>}
                       <Coins size={13} strokeWidth={1.75} />
                       <span className="tabular">{t.coins}</span>
+                      <span className="t-small" style={{ color: '#137333' }}>已完成</span>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    {dl.text && (
-                      <span className="t-small" style={{ background: '#FCE8E6', color: '#B3261E', borderRadius: 9999, padding: '3px 10px', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                        {dl.text}
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: '50%',
-                        border: '1.8px solid',
-                        borderColor: t.done ? 'var(--primary)' : '#747775',
-                        background: t.done ? 'var(--primary)' : 'transparent',
-                        color: 'var(--primary-ink)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {t.done && <Check size={14} strokeWidth={2.5} />}
-                    </span>
+                    <span style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--primary)', color: 'var(--primary-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Check size={14} strokeWidth={2.5} /></span>
+                    <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); undoTask(t.id) }}>回退</button>
                   </div>
                 </div>
-              )
-            })
+              ))}
+            </>
           )}
         </div>
       </div>

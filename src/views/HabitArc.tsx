@@ -38,10 +38,20 @@ export function HabitArc({
 
   const polyWhole = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
   const polyLit = pts.slice(0, lit).map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+  const areaD = `${polyWhole} L${(W - PAD).toFixed(1)},${bottom} L${PAD},${bottom} Z`
+  const glowId = `habitGlow-${habit.id}`
+  const tippingUnits = Math.max(0, Math.round(habit.totalTarget * 0.6 - habit.currentValue))
 
   return (
     <div className="flex flex-col items-center">
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="overflow-visible">
+        <defs>
+          <linearGradient id={glowId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={habit.color} stopOpacity="0.18" />
+            <stop offset="100%" stopColor={habit.color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={areaD} fill={`url(#${glowId})`} />
         <path d={polyWhole} fill="none" stroke="var(--border)" strokeWidth={1} />
         <path d={polyLit} fill="none" stroke={habit.color} strokeOpacity={0.5} strokeWidth={1.6} />
         {pts.map((p, i) => {
@@ -71,6 +81,9 @@ export function HabitArc({
 
       <p className="t-body tabular" style={{ color: 'var(--text2)' }}>
         累计 {habit.currentValue} / {habit.totalTarget} {habit.unit}（进度 {pct.toFixed(2)}%）· 连续 {habit.streak} 天
+      </p>
+      <p className="t-small" style={{ color: 'var(--text3)' }}>
+        {tippingUnits > 0 ? `距离 60% 北极星临界点还差 ${tippingUnits} ${habit.unit}` : '已跨越 60% 北极星临界点，进入高速复利区'}
       </p>
 
       {(onNormal || onFallback) && (

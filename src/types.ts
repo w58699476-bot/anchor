@@ -134,6 +134,7 @@ export interface Encouragement {
   text: string
   source: string
   kind: 'quote' | 'ai' | 'echo'
+  onUndo?: () => void
 }
 
 export interface NativeStatus {
