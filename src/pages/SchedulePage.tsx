@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Check, Clock, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock, Trash2 } from 'lucide-react'
 import type { HabitCard, ScheduleSlot, ScheduledHabit } from '../types'
 import { useApp } from '../store'
 import { PageShell, dayStr } from './shared'
@@ -15,6 +15,24 @@ function center(el: HTMLElement) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }
 
+function RingButton({ progress, label, color, done, onClick }: { progress: number; label: string; color: string; done: boolean; onClick: (el: HTMLElement) => void }) {
+  const size = 42
+  const R = 17
+  const C = 2 * Math.PI * R
+  const frac = Math.min(1, Math.max(0, progress))
+  return (
+    <button onClick={(e) => onClick(e.currentTarget)} style={{ width: size, height: size, borderRadius: '50%', position: 'relative', flexShrink: 0, background: 'transparent', border: 'none', padding: 0, cursor: done ? 'default' : 'pointer' }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <circle cx={size / 2} cy={size / 2} r={R} fill="none" stroke="var(--border)" strokeWidth={4} />
+        {!done && <circle cx={size / 2} cy={size / 2} r={R} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${frac * C} ${C}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: 'stroke-dasharray 0.2s' }} />}
+      </svg>
+      <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: done ? '#137333' : 'var(--text)' }}>
+        {done ? '✓' : label}
+      </span>
+    </button>
+  )
+}
+
 interface DragState {
   kind: 'habit' | 'schedule'
   id: string
@@ -25,9 +43,8 @@ interface DragState {
 }
 
 export function SchedulePage({ onBack }: { onBack: () => void }) {
-  const { habits, scheduledHabits, scheduleHabit, moveScheduledHabit, updateScheduledTimeTag, removeScheduledHabit, completeScheduledHabit, undoScheduledHabit } = useApp()
+  const { habits, scheduledHabits, scheduleHabit, moveScheduledHabit, updateScheduledTimeTag, removeScheduledHabit, completeScheduledHabit, stepScheduledHabit, undoScheduledHabit } = useApp()
   const [pickFor, setPickFor] = useState<string | null>(null)
-  const [completeFor, setCompleteFor] = useState<string | null>(null)
   const [timeFor, setTimeFor] = useState<string | null>(null)
   const [dragPos, setDragPos] = useState<{ x: number; y: number; name: string } | null>(null)
   const [dropSlot, setDropSlot] = useState<ScheduleSlot | null>(null)
@@ -123,29 +140,44 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                   const h = habitById(sch.habitId)
                   if (!h) return null
                   const done = sch.completedDate === today
+                  const stepProgress = sch.stepProgress || 0
                   return (
                     <div key={sch.id} className="flex flex-col gap-1" style={{ padding: '8px 0' }}>
                       <div
                         onPointerDown={(e) => !done && startDrag('schedule', sch.id, h.name, e)}
-                        onClick={() => { if (didDragRef.current) { didDragRef.current = false; return } if (!done) setCompleteFor(completeFor === sch.id ? null : sch.id) }}
                         style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: done ? 'default' : 'pointer', touchAction: 'none' }}
                       >
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: h.color, opacity: done ? 0.35 : 1, flexShrink: 0 }} />
-                        <span className="t-body flex-1 min-w-0" style={{ color: 'var(--text)', textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.5 : 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {h.name}{sch.timeTag ? ` · ${sch.timeTag}` : ''}
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span className="t-body" style={{ color: 'var(--text)', textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.5 : 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+                            {h.name}{sch.timeTag ? ` · ${sch.timeTag}` : ''}
+                          </span>
+                          {h.wishes[0] && <p className="t-small" style={{ color: 'var(--text3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.wishes[0]}</p>}
+                          <p className="t-small tabular" style={{ color: 'var(--text3)' }}>{stepProgress}/{h.normalValue}</p>
+                        </div>
+
+                        {done ? (
+                          <button className="chip" style={{ padding: '4px 10px', flexShrink: 0 }} onClick={() => undoScheduledHabit(sch.id)}>回退</button>
+                        ) : (
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <RingButton
+                              progress={stepProgress / Math.max(1, h.normalValue)}
+                              label={`+${h.stepValue || h.normalValue}`}
+                              color={h.color}
+                              done={false}
+                              onClick={(el) => { const r = el.getBoundingClientRect(); stepScheduledHabit(sch.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 }) }}
+                            />
+                            {stepProgress > 0 && (
+                              <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); completeScheduledHabit(sch.id, 'fallback', center(e.currentTarget)) }}>保底</button>
+                            )}
+                          </div>
+                        )}
+
                         <button onClick={(e) => { e.stopPropagation(); setTimeFor(timeFor === sch.id ? null : sch.id) }} style={{ color: 'var(--text3)' }}><Clock size={16} strokeWidth={1.75} /></button>
                         <button disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i - 1) }} style={{ color: i === 0 ? 'var(--border)' : 'var(--text3)' }}><ArrowUp size={16} strokeWidth={1.75} /></button>
                         <button disabled={i === items.length - 1} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i + 1) }} style={{ color: i === items.length - 1 ? 'var(--border)' : 'var(--text3)' }}><ArrowDown size={16} strokeWidth={1.75} /></button>
                         <button onClick={(e) => { e.stopPropagation(); removeScheduledHabit(sch.id) }} style={{ color: 'var(--text3)' }}><Trash2 size={15} strokeWidth={1.75} /></button>
                       </div>
-
-                      {done && (
-                        <div className="flex items-center gap-1.5" style={{ paddingLeft: 18 }}>
-                          <span className="t-small" style={{ color: '#137333' }}>{sch.completedMode === 'normal' ? '正常完成' : '今日保底'}</span>
-                          <button className="chip" style={{ padding: '4px 10px' }} onClick={() => undoScheduledHabit(sch.id)}>回退</button>
-                        </div>
-                      )}
 
                       {timeFor === sch.id && (
                         <input
@@ -156,17 +188,6 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                           style={{ color: 'var(--text)', alignSelf: 'flex-start' }}
                           autoFocus
                         />
-                      )}
-
-                      {completeFor === sch.id && !done && (
-                        <div className="flex gap-2" style={{ paddingLeft: 18 }}>
-                          <button className="chip flex-1" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={(e) => { completeScheduledHabit(sch.id, 'normal', center(e.currentTarget)); setCompleteFor(null) }}>
-                            <Check size={15} strokeWidth={1.75} /> 正常完成 (+{h.normalCoins})
-                          </button>
-                          <button className="chip flex-1" onClick={(e) => { completeScheduledHabit(sch.id, 'fallback', center(e.currentTarget)); setCompleteFor(null) }}>
-                            今日保底 (+{h.fallbackCoins})
-                          </button>
-                        </div>
                       )}
                     </div>
                   )

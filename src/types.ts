@@ -177,4 +177,6 @@ export interface ScheduledHabit {
   timeTag?: string
   completedDate?: string
   completedMode?: 'normal' | 'fallback'
+  stepProgress?: number
+  stepDate?: string
 }

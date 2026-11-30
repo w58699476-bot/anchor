@@ -168,7 +168,7 @@ function Switch({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
   return (
     <button
       onClick={() => onChange(!on)}
-      style={{ width: 46, height: 26, borderRadius: 13, background: on ? '#0B57D0' : '#E1E3E1', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
+      style={{ width: 46, height: 26, borderRadius: 13, background: on ? '#0B57D0' : 'var(--border)', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}
     >
       <span style={{ position: 'absolute', top: 3, left: on ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
     </button>
@@ -187,14 +187,14 @@ function BottomSheet({ open, onClose, children }: { open: boolean; onClose: () =
           right: 0,
           margin: '0 auto',
           maxWidth: 430,
-          background: '#FFFFFF',
+          background: 'var(--canvas)',
           borderRadius: '28px 28px 0 0',
           padding: '12px 20px 28px',
           transform: open ? 'translateY(0)' : 'translateY(100%)',
           transition: 'transform 0.28s cubic-bezier(0.2,0.8,0.2,1)',
         }}
       >
-        <div style={{ width: 32, height: 4, borderRadius: 2, background: '#E1E3E1', margin: '0 auto 14px' }} />
+        <div style={{ width: 32, height: 4, borderRadius: 2, background: 'var(--border)', margin: '0 auto 14px' }} />
         {children}
       </div>
     </div>
@@ -203,9 +203,9 @@ function BottomSheet({ open, onClose, children }: { open: boolean; onClose: () =
 
 function SheetItem({ icon: Icon, label, danger, onClick }: { icon: LucideIcon; label: string; danger?: boolean; onClick: () => void }) {
   return (
-    <button onClick={onClick} style={{ width: '100%', padding: '16px 4px', display: 'flex', alignItems: 'center', gap: 14, borderBottom: '1px solid #F1F3F4', textAlign: 'left' }}>
+    <button onClick={onClick} style={{ width: '100%', padding: '16px 4px', display: 'flex', alignItems: 'center', gap: 14, borderBottom: '1px solid var(--surface)', textAlign: 'left' }}>
       <Icon size={20} strokeWidth={1.75} style={{ color: danger ? '#B3261E' : '#5F6368' }} />
-      <span className="t-body" style={{ color: danger ? '#B3261E' : '#1F1F1F' }}>{label}</span>
+      <span className="t-body" style={{ color: danger ? '#B3261E' : 'var(--text)' }}>{label}</span>
     </button>
   )
 }
@@ -278,11 +278,11 @@ function CooldownGate({ appName, onConfirm, onCancel }: { appName: string; onCon
   const p = left / 180
 
   return (
-    <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: '#FFFFFF', display: 'flex', flexDirection: 'column' }}>
+    <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', display: 'flex', flexDirection: 'column' }}>
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
         <div style={{ position: 'relative', width: 180, height: 180 }}>
           <svg width={180} height={180} viewBox="0 0 180 180">
-            <circle cx={90} cy={90} r={R} fill="none" stroke="#F1F3F4" strokeWidth={3} />
+            <circle cx={90} cy={90} r={R} fill="none" stroke="var(--surface)" strokeWidth={3} />
             <circle
               cx={90} cy={90} r={R} fill="none" stroke="#0B57D0" strokeWidth={3} strokeLinecap="round"
               strokeDasharray={`${p * C} ${C}`} transform="rotate(-90 90 90)"
@@ -290,7 +290,7 @@ function CooldownGate({ appName, onConfirm, onCancel }: { appName: string; onCon
             />
           </svg>
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span className="tabular" style={{ fontSize: 32, fontWeight: 300, color: '#1F1F1F' }}>{fmtMMSS(left)}</span>
+            <span className="tabular" style={{ fontSize: 32, fontWeight: 300, color: 'var(--text)' }}>{fmtMMSS(left)}</span>
           </div>
         </div>
         <p className="t-label" style={{ color: paused ? '#B3261E' : '#5F6368' }}>
@@ -300,7 +300,7 @@ function CooldownGate({ appName, onConfirm, onCancel }: { appName: string; onCon
         <p className="t-body" style={{ color: '#444746', textAlign: 'center', maxWidth: 280, padding: '0 8px' }}>{quote.text}</p>
 
         <div className="flex flex-col" style={{ width: '100%', maxWidth: 360, gap: 16 }}>
-          <button onClick={onCancel} style={{ width: '100%', height: 48, borderRadius: 24, background: '#0B57D0', color: '#FFFFFF', fontWeight: 600, fontSize: 'var(--fs-body)' }}>
+          <button onClick={onCancel} style={{ width: '100%', height: 48, borderRadius: 24, background: '#0B57D0', color: 'var(--canvas)', fontWeight: 600, fontSize: 'var(--fs-body)' }}>
             我冷静了，保留限制
           </button>
           {left === 0 ? (
@@ -308,7 +308,7 @@ function CooldownGate({ appName, onConfirm, onCancel }: { appName: string; onCon
               <input className="capsule-input" style={{ height: 44 }} placeholder={`输入「${phrase}」以解除`} value={input} onChange={(e) => setInput(e.target.value)} />
               <button
                 disabled={input.trim() !== phrase}
-                style={{ width: '100%', height: 44, borderRadius: 22, background: input.trim() === phrase ? '#B3261E' : '#F1F3F4', color: input.trim() === phrase ? '#FFFFFF' : '#9AA0A6', fontWeight: 600, fontSize: 'var(--fs-body)' }}
+                style={{ width: '100%', height: 44, borderRadius: 22, background: input.trim() === phrase ? '#B3261E' : 'var(--surface)', color: input.trim() === phrase ? 'var(--canvas)' : '#9AA0A6', fontWeight: 600, fontSize: 'var(--fs-body)' }}
                 onClick={onConfirm}
               >
                 确认解除限制
@@ -341,22 +341,22 @@ export function BlockOverlay({ app, onClose }: { app: MonitoredApp; onClose: () 
   })()
 
   return (
-    <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 75, background: '#FFFFFF', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px', borderBottom: '1px solid #F1F3F4' }}>
-        <button onClick={onClose} aria-label="返回" style={{ width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1F1F1F' }}>
+    <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 75, background: 'var(--canvas)', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 12px', borderBottom: '1px solid var(--surface)' }}>
+        <button onClick={onClose} aria-label="返回" style={{ width: 40, height: 40, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text)' }}>
           <ArrowLeft size={20} strokeWidth={1.75} />
         </button>
-        <span style={{ fontSize: 'var(--fs-card)', color: '#1F1F1F', fontWeight: 500 }}>拦截效果预览</span>
+        <span style={{ fontSize: 'var(--fs-card)', color: 'var(--text)', fontWeight: 500 }}>拦截效果预览</span>
       </div>
       <div className="page-body no-scroll" style={{ display: 'flex', flexDirection: 'column', paddingTop: 24, gap: 20 }}>
         <div className="flex flex-col items-center gap-3">
           <AppAvatar app={app} size={64} />
-          <p className="t-h1" style={{ color: '#1F1F1F', fontWeight: 400 }}>「{app.name}」已暂停</p>
+          <p className="t-h1" style={{ color: 'var(--text)', fontWeight: 400 }}>「{app.name}」已暂停</p>
           <p className="t-body" style={{ color: '#5F6368' }}>你已达到今天设定的使用限额</p>
         </div>
 
-        <div className="card" style={{ background: '#F8F9FA', borderRadius: 28, padding: 24 }}>
-          <div style={{ display: 'flex', borderBottom: '1px solid #E1E3E1' }}>
+        <div className="card" style={{ background: 'var(--surface-high)', borderRadius: 28, padding: 24 }}>
+          <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
             <button
               onClick={() => setView('quote')}
               style={{ flex: 1, padding: '12px 0', textAlign: 'center', color: view === 'quote' ? '#0B57D0' : '#5F6368', borderBottom: view === 'quote' ? '2px solid #0B57D0' : '2px solid transparent', fontWeight: view === 'quote' ? 600 : 400, fontSize: 'var(--fs-body)' }}
@@ -374,7 +374,7 @@ export function BlockOverlay({ app, onClose }: { app: MonitoredApp; onClose: () 
           <div style={{ marginTop: 16 }}>
             {view === 'quote' ? (
               <div className="flex flex-col items-center gap-2 text-center">
-                <p className="t-card" style={{ color: '#1F1F1F' }}>{quote.text}</p>
+                <p className="t-card" style={{ color: 'var(--text)' }}>{quote.text}</p>
                 <div className="flex items-center gap-2">
                   <p className="t-label" style={{ color: '#5F6368' }}>—— {quote.source}</p>
                   <button onClick={() => setQi(qi + 1)} style={{ color: '#5F6368' }}><RefreshCw size={14} strokeWidth={1.75} /></button>
@@ -391,7 +391,7 @@ export function BlockOverlay({ app, onClose }: { app: MonitoredApp; onClose: () 
 
         <button
           onClick={onClose}
-          style={{ width: '100%', height: 48, borderRadius: 24, background: '#0B57D0', color: '#FFFFFF', fontWeight: 600, fontSize: 'var(--fs-body)' }}
+          style={{ width: '100%', height: 48, borderRadius: 24, background: '#0B57D0', color: 'var(--canvas)', fontWeight: 600, fontSize: 'var(--fs-body)' }}
         >
           关闭
         </button>
@@ -412,20 +412,20 @@ function SetupWizard({ perms }: { perms: NativePermissionStatus }) {
   const done = items.filter((i) => i.done).length
   if (done === items.length) return null
   return (
-    <div className="card" style={{ background: '#F8F9FA', borderRadius: 24, padding: 16 }}>
+    <div className="card" style={{ background: 'var(--surface-high)', borderRadius: 24, padding: 16 }}>
       <button onClick={() => setOpen(!open)} style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div className="flex items-center gap-2">
           <ShieldAlert size={18} strokeWidth={1.75} style={{ color: '#0B57D0' }} />
-          <span className="t-card" style={{ color: '#1F1F1F' }}>完成 Anchor 设置（{done}/4）</span>
+          <span className="t-card" style={{ color: 'var(--text)' }}>完成 Anchor 设置（{done}/4）</span>
         </div>
         <ChevronDown size={18} strokeWidth={1.75} style={{ color: '#5F6368', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
       </button>
       {open && (
         <div className="flex flex-col" style={{ marginTop: 8 }}>
           {items.map((it) => (
-            <div key={it.key} className="flex items-center" style={{ gap: 12, padding: '10px 0', borderTop: '1px solid #F1F3F4' }}>
+            <div key={it.key} className="flex items-center" style={{ gap: 12, padding: '10px 0', borderTop: '1px solid var(--surface)' }}>
               <div className="min-w-0 flex-1">
-                <p className="t-body" style={{ color: '#1F1F1F' }}>{it.label}</p>
+                <p className="t-body" style={{ color: 'var(--text)' }}>{it.label}</p>
                 <p className="t-small" style={{ color: '#5F6368' }}>{it.desc}</p>
               </div>
               {it.done ? (
@@ -433,7 +433,7 @@ function SetupWizard({ perms }: { perms: NativePermissionStatus }) {
                   <Check size={15} strokeWidth={2.25} />
                 </span>
               ) : (
-                <button onClick={() => it.onOpen()} className="t-label" style={{ background: '#0B57D0', color: '#FFFFFF', padding: '6px 14px', borderRadius: 9999, fontWeight: 600, flexShrink: 0 }}>
+                <button onClick={() => it.onOpen()} className="t-label" style={{ background: '#0B57D0', color: 'var(--canvas)', padding: '6px 14px', borderRadius: 9999, fontWeight: 600, flexShrink: 0 }}>
                   去开启
                 </button>
               )}
@@ -449,15 +449,15 @@ function SetupWizard({ perms }: { perms: NativePermissionStatus }) {
 function A11yDialog({ onClose }: { onClose: () => void }) {
   return (
     <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 85, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <div className="card" style={{ background: '#FFFFFF', borderRadius: 28, padding: 24, maxWidth: 360, width: '100%' }}>
+      <div className="card" style={{ background: 'var(--canvas)', borderRadius: 28, padding: 24, maxWidth: 360, width: '100%' }}>
         <div style={{ width: 48, height: 48, borderRadius: 24, background: '#D3E3FD', color: '#0B57D0', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
           <ShieldAlert size={24} strokeWidth={1.75} />
         </div>
-        <p className="t-h1" style={{ color: '#1F1F1F', marginBottom: 8 }}>需要开启无障碍服务</p>
+        <p className="t-h1" style={{ color: 'var(--text)', marginBottom: 8 }}>需要开启无障碍服务</p>
         <p className="t-body" style={{ color: '#5F6368', marginBottom: 24 }}>应用内阻止依赖系统无障碍服务识别并拦截干扰模块，开启后规则即可生效。</p>
         <div className="flex flex-col gap-2">
-          <button className="chip" style={{ background: '#0B57D0', color: '#FFFFFF', height: 48, borderRadius: 24 }} onClick={() => { openAccessibilitySettings(); onClose() }}>去开启</button>
-          <button className="chip" style={{ background: '#F1F3F4', color: '#1F1F1F', height: 48, borderRadius: 24 }} onClick={onClose}>取消</button>
+          <button className="chip" style={{ background: '#0B57D0', color: 'var(--canvas)', height: 48, borderRadius: 24 }} onClick={() => { openAccessibilitySettings(); onClose() }}>去开启</button>
+          <button className="chip" style={{ background: 'var(--surface)', color: 'var(--text)', height: 48, borderRadius: 24 }} onClick={onClose}>取消</button>
         </div>
       </div>
     </div>
@@ -757,7 +757,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
               <span className="t-label" style={{ color: '#137333' }}>守护服务已连接 · 已同步 {nativeStatus.syncedCount} 条限额规则</span>
             </div>
           ) : (
-            <div style={{ background: '#F1F3F4', borderRadius: 16, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <div style={{ background: 'var(--surface)', borderRadius: 16, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
               <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#9AA0A6', flexShrink: 0 }} />
               <span className="t-label" style={{ color: '#5F6368' }}>正在连接守护服务…</span>
             </div>
@@ -771,25 +771,25 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
           <div className="flex flex-col gap-4 pt-2">
             {/* filter bar */}
             <div className="flex items-center gap-2">
-              <div className="flex items-center" style={{ background: '#F8F9FA', border: '1px solid #E1E3E1', borderRadius: 9999, height: 36, padding: '0 6px', flexShrink: 0 }}>
+              <div className="flex items-center" style={{ background: 'var(--surface-high)', border: '1px solid var(--border)', borderRadius: 9999, height: 36, padding: '0 6px', flexShrink: 0 }}>
                 <button onClick={() => setDayOffset((d) => Math.max(-2, d - 1))} style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#5F6368' }}><ChevronLeft size={16} strokeWidth={1.75} /></button>
-                <button onClick={() => setDayOffset(0)} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 8px', color: '#1F1F1F', fontSize: 'var(--fs-label)' }}>
+                <button onClick={() => setDayOffset(0)} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 8px', color: 'var(--text)', fontSize: 'var(--fs-label)' }}>
                   <Calendar size={15} strokeWidth={1.75} style={{ color: '#5F6368' }} /> {dayLabel}
                 </button>
                 <button onClick={() => setDayOffset((d) => Math.min(0, d + 1))} style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#5F6368' }}><ChevronRight size={16} strokeWidth={1.75} /></button>
               </div>
               <button
                 onClick={() => setCategory((c) => CATEGORY_CYCLE[(CATEGORY_CYCLE.indexOf(c) + 1) % CATEGORY_CYCLE.length])}
-                style={{ display: 'flex', alignItems: 'center', gap: 4, height: 36, padding: '0 12px', background: '#F8F9FA', border: '1px solid #E1E3E1', borderRadius: 9999, color: '#1F1F1F', fontSize: 'var(--fs-label)', flexShrink: 0 }}
+                style={{ display: 'flex', alignItems: 'center', gap: 4, height: 36, padding: '0 12px', background: 'var(--surface-high)', border: '1px solid var(--border)', borderRadius: 9999, color: 'var(--text)', fontSize: 'var(--fs-label)', flexShrink: 0 }}
               >
                 {categoryLabel} <ChevronDown size={15} strokeWidth={1.75} style={{ color: '#5F6368' }} />
               </button>
             </div>
 
             {/* overview card */}
-            <div className="card" style={{ background: '#F8F9FA', borderRadius: 24, padding: 18 }}>
+            <div className="card" style={{ background: 'var(--surface-high)', borderRadius: 24, padding: 18 }}>
               <div className="flex justify-end">
-                <div className="flex items-center rounded-xl p-0.5" style={{ background: '#F1F3F4' }}>
+                <div className="flex items-center rounded-xl p-0.5" style={{ background: 'var(--surface)' }}>
                   <button onClick={() => setChartMode('bar')} style={{ width: 34, height: 30, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', background: chartMode === 'bar' ? '#D3E3FD' : 'transparent', color: chartMode === 'bar' ? '#0B57D0' : '#5F6368' }}>
                     <BarChart2 size={17} strokeWidth={1.75} />
                   </button>
@@ -812,7 +812,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                       <span style={{ width: 8, height: 8, borderRadius: '50%', background: meta.legendColor, flexShrink: 0, marginTop: 3 }} />
                       <div className="min-w-0">
                         <p className="t-small" style={{ color: '#5F6368', lineHeight: 1.2 }}>{meta.label}</p>
-                        <p className="tabular" style={{ fontSize: 13, fontWeight: 700, color: '#1F1F1F', lineHeight: 1.3 }}>{fmtTotal(sec)}</p>
+                        <p className="tabular" style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)', lineHeight: 1.3 }}>{fmtTotal(sec)}</p>
                       </div>
                     </div>
                   )
@@ -838,13 +838,13 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                   <div key={r.packageName} onClick={() => openSheetForPackage(r.packageName)} role="button" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 4px', cursor: 'pointer' }}>
                     <AppAvatar app={{ name: r.name, packageName: r.packageName, iconUrl: r.iconUrl }} size={42} />
                     <div className="min-w-0 flex-1">
-                      <span style={{ fontSize: 15, fontWeight: 500, color: '#1F1F1F' }}>{r.name}</span>
-                      <div style={{ height: 4, borderRadius: 2, background: '#F1F3F4', marginTop: 6, overflow: 'hidden' }}>
+                      <span style={{ fontSize: 15, fontWeight: 500, color: 'var(--text)' }}>{r.name}</span>
+                      <div style={{ height: 4, borderRadius: 2, background: 'var(--surface)', marginTop: 6, overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${pct}%`, background: '#0B57D0', borderRadius: 2 }} />
                       </div>
                     </div>
                     <div className="text-right" style={{ flexShrink: 0 }}>
-                      <p className="tabular" style={{ fontSize: 14, fontWeight: 500, color: '#1F1F1F', lineHeight: 1.3 }}>{fmtTotal(r.seconds)}</p>
+                      <p className="tabular" style={{ fontSize: 14, fontWeight: 500, color: 'var(--text)', lineHeight: 1.3 }}>{fmtTotal(r.seconds)}</p>
                       <p className="tabular" style={{ fontSize: 12, color: '#5F6368', lineHeight: 1.4 }}>{pct.toFixed(1)}%</p>
                     </div>
                   </div>
@@ -865,7 +865,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                 <div key={a.id} onClick={() => openSheet(a)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', minHeight: 72, cursor: 'pointer' }}>
                   <AppAvatar app={a} size={40} />
                   <div className="min-w-0 flex-1">
-                    <span className="t-card" style={{ color: '#1F1F1F' }}>{a.name}</span>
+                    <span className="t-card" style={{ color: 'var(--text)' }}>{a.name}</span>
                     <p className="t-label tabular" style={{ color: a.timing ? '#0B57D0' : '#5F6368', marginTop: 2 }}>
                       {a.timing ? `计时中 · ${fmtMMSS(remaining)}` : `剩余 ${remainingMin} 分钟`}
                     </p>
@@ -901,7 +901,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                   <button onClick={() => toggleExpand(app.packageName)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', textAlign: 'left' }}>
                     <AppAvatar app={{ name: appName, packageName: app.packageName, iconUrl: info?.iconUrl }} size={40} />
                     <div className="min-w-0 flex-1">
-                      <span className="t-body" style={{ color: '#1F1F1F' }}>{appName}</span>
+                      <span className="t-body" style={{ color: 'var(--text)' }}>{appName}</span>
                       <p className="t-label" style={{ color: '#5F6368', marginTop: 2 }}>{enabledCount > 0 ? `已开启 ${enabledCount} 项屏蔽规则` : '未开启屏蔽规则'}</p>
                     </div>
                     <ChevronDown size={18} strokeWidth={1.75} style={{ color: '#5F6368', transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
@@ -910,7 +910,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                     <div className="flex flex-col" style={{ padding: '0 0 6px 52px' }}>
                       {app.rules.map((r) => (
                         <div key={r.feature} className="flex items-center justify-between" style={{ padding: '12px 0' }}>
-                          <span className="t-body" style={{ color: '#1F1F1F' }}>{r.label}</span>
+                          <span className="t-body" style={{ color: 'var(--text)' }}>{r.label}</span>
                           <Switch on={!!blockFlags[r.feature]} onChange={(v) => toggleBlockFlag(r.feature, v)} />
                         </div>
                       ))}
@@ -940,7 +940,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
             <div className="flex items-center gap-3" style={{ marginBottom: 12 }}>
               <AppAvatar app={sheetApp} size={56} />
               <div className="flex-1">
-                <p className="t-h1" style={{ color: '#1F1F1F' }}>{sheetApp.name}</p>
+                <p className="t-h1" style={{ color: 'var(--text)' }}>{sheetApp.name}</p>
                 <p className="t-small" style={{ color: '#5F6368' }}>{sheetApp.packageName}</p>
               </div>
             </div>
@@ -952,7 +952,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                   key={m}
                   onClick={() => setLimitInput(String(m))}
                   className="t-label"
-                  style={{ padding: '7px 14px', borderRadius: 9999, background: limitInput === String(m) ? '#D3E3FD' : '#F1F3F4', color: limitInput === String(m) ? '#0B57D0' : '#1F1F1F', fontWeight: limitInput === String(m) ? 600 : 400 }}
+                  style={{ padding: '7px 14px', borderRadius: 9999, background: limitInput === String(m) ? '#D3E3FD' : 'var(--surface)', color: limitInput === String(m) ? '#0B57D0' : 'var(--text)', fontWeight: limitInput === String(m) ? 600 : 400 }}
                 >
                   {m}分钟
                 </button>
@@ -974,8 +974,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                 className="t-label"
                 style={{
                   padding: '0 18px', height: 44, borderRadius: 22, fontWeight: 600, whiteSpace: 'nowrap',
-                  background: extraMinutes > 0 && coins < coinCost ? '#F1F3F4' : '#0B57D0',
-                  color: extraMinutes > 0 && coins < coinCost ? '#9AA0A6' : '#FFFFFF',
+                  background: extraMinutes > 0 && coins < coinCost ? 'var(--surface)' : '#0B57D0',
+                  color: extraMinutes > 0 && coins < coinCost ? '#9AA0A6' : 'var(--canvas)',
                 }}
               >
                 {extraMinutes > 0 ? (coins < coinCost ? '金币不足' : `花 ${coinCost} 金币延长`) : '保存时间'}
@@ -1000,7 +1000,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
 
       {/* 添加应用定时器底部抽屉（仅搜索 + 时长快选 + 应用列表） */}
       <BottomSheet open={adding} onClose={() => setAdding(false)}>
-        <p className="t-h1" style={{ color: '#1F1F1F', marginBottom: 4 }}>添加应用定时器</p>
+        <p className="t-h1" style={{ color: 'var(--text)', marginBottom: 4 }}>添加应用定时器</p>
         <p className="t-small" style={{ color: '#5F6368', marginBottom: 12 }}>选择每日使用限额</p>
 
         <div className="flex gap-2" style={{ marginBottom: 12 }}>
@@ -1009,7 +1009,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
               key={m}
               onClick={() => setAddDuration(m)}
               className="t-label"
-              style={{ padding: '8px 16px', borderRadius: 9999, background: addDuration === m ? '#D3E3FD' : '#F1F3F4', color: addDuration === m ? '#0B57D0' : '#1F1F1F', fontWeight: addDuration === m ? 600 : 400 }}
+              style={{ padding: '8px 16px', borderRadius: 9999, background: addDuration === m ? '#D3E3FD' : 'var(--surface)', color: addDuration === m ? '#0B57D0' : 'var(--text)', fontWeight: addDuration === m ? 600 : 400 }}
             >
               {m}分钟
             </button>
@@ -1029,10 +1029,10 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
             <p className="t-label" style={{ color: '#5F6368', padding: '12px 0' }}>未找到匹配应用</p>
           ) : (
             filteredSelectable.map((app) => (
-              <button key={app.packageName} onClick={() => addFromList(app)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 4px', cursor: 'pointer', borderBottom: '1px solid #F1F3F4', textAlign: 'left', width: '100%' }}>
+              <button key={app.packageName} onClick={() => addFromList(app)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 4px', cursor: 'pointer', borderBottom: '1px solid var(--surface)', textAlign: 'left', width: '100%' }}>
                 <AppAvatar app={app} size={40} />
                 <div className="flex-1 min-w-0">
-                  <span className="t-body" style={{ color: '#1F1F1F' }}>{app.name}</span>
+                  <span className="t-body" style={{ color: 'var(--text)' }}>{app.name}</span>
                   <p className="t-small" style={{ color: '#5F6368' }}>{app.packageName}</p>
                 </div>
                 <Plus size={18} strokeWidth={1.75} style={{ color: '#5F6368' }} />

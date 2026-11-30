@@ -35,6 +35,17 @@ export function uid(): string {
   return Math.random().toString(36).slice(2, 10)
 }
 
+function getFireTarget(kind: 'coins' | 'growth'): { x: number; y: number } {
+  const el = typeof document !== 'undefined' ? (document.querySelector(`[data-fire-target="${kind}"]`) as HTMLElement | null) : null
+  if (el) {
+    const r = el.getBoundingClientRect()
+    window.setTimeout(() => el.classList.add('pulse-hit'), 850)
+    window.setTimeout(() => el.classList.remove('pulse-hit'), 1500)
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }
+  return { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+}
+
 function dayStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
@@ -270,6 +281,7 @@ interface AppContextValue {
   updateScheduledTimeTag: (scheduleId: string, timeTag: string) => void
   removeScheduledHabit: (scheduleId: string) => void
   completeScheduledHabit: (scheduleId: string, mode: 'normal' | 'fallback', from: { x: number; y: number }) => void
+  stepScheduledHabit: (scheduleId: string, from: { x: number; y: number }) => void
   undoScheduledHabit: (scheduleId: string) => void
 
   pushFire: (f: Omit<FireEvent, 'id'>) => void
@@ -348,7 +360,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       tasks: s.tasks.map((x) => (x.id === id ? { ...x, done: true, doneDays: x.doneDays + 1, lastDoneAt: Date.now() } : x)),
       coins: s.coins + t.coins,
     }))
-    pushFire({ from, to: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, color: '#F9AB00' })
+    pushFire({ from, to: getFireTarget('coins'), color: '#F9AB00' })
     showEncouragement({ text: `+${t.coins} 金币 · ${t.title}`, source: '任务完成', kind: 'quote', onUndo: () => undoTask(id) })
   }
 
@@ -725,9 +737,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       habits: s.habits.map((h) => (h.id === habit.id ? { ...h, currentValue: newValue, streak, lastCompletedDate: today } : h)),
       scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, completedDate: today, completedMode: mode } : x)),
     }))
-    pushFire({ from, to: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, color: habit.color })
+    pushFire({ from, to: getFireTarget('growth'), color: habit.color })
     const pct = (newValue / Math.max(1, habit.totalTarget)) * 100
     showEncouragement({ text: `+${coins} 金币 · ${habit.name} ${newValue}/${habit.totalTarget} ${habit.unit}（${pct.toFixed(2)}%）`, source: '习惯打卡', kind: 'quote', onUndo: () => undoScheduledHabit(scheduleId) })
+  }
+
+  const stepScheduledHabit = (scheduleId: string, from: { x: number; y: number }) => {
+    const today = dayStr(new Date())
+    const sch = state.scheduledHabits.find((x) => x.id === scheduleId)
+    if (!sch || sch.completedDate === today) return
+    const habit = state.habits.find((h) => h.id === sch.habitId)
+    if (!habit) return
+    const step = habit.stepValue || habit.normalValue || 1
+    const base = sch.stepDate === today ? (sch.stepProgress || 0) : 0
+    const nextStep = base + step
+    const done = nextStep >= habit.normalValue
+    const streak = habit.lastCompletedDate === today ? habit.streak : habit.streak + 1
+    setState((s) => ({
+      ...s,
+      coins: done ? s.coins + habit.normalCoins : s.coins,
+      habits: s.habits.map((h) => (h.id === habit.id ? { ...h, currentValue: h.currentValue + step, streak, lastCompletedDate: today } : h)),
+      scheduledHabits: s.scheduledHabits.map((x) =>
+        x.id === scheduleId
+          ? { ...x, stepProgress: nextStep, stepDate: today, completedDate: done ? today : undefined, completedMode: done ? 'normal' : undefined }
+          : x,
+      ),
+    }))
+    pushFire({ from, to: getFireTarget('growth'), color: habit.color })
+    if (done) {
+      showEncouragement({ text: `已完成「${habit.name}」+${habit.normalCoins} 金币`, source: '习惯打卡', kind: 'quote', onUndo: () => undoScheduledHabit(scheduleId) })
+    } else {
+      showEncouragement({ text: `「${habit.name}」+${step} ${habit.unit}（${nextStep}/${habit.normalValue}）`, source: '分段打卡', kind: 'quote' })
+    }
   }
 
   const undoScheduledHabit = (scheduleId: string) => {
@@ -737,7 +778,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const habit = state.habits.find((h) => h.id === sch.habitId)
     if (!habit) return
     const coins = sch.completedMode === 'normal' ? habit.normalCoins : habit.fallbackCoins
-    const value = sch.completedMode === 'normal' ? habit.normalValue : habit.fallbackValue
+    const value = sch.stepProgress && sch.stepProgress > 0 ? sch.stepProgress : (sch.completedMode === 'normal' ? habit.normalValue : habit.fallbackValue)
     const otherDone = state.scheduledHabits.some((x) => x.habitId === habit.id && x.id !== scheduleId && x.completedDate === today)
     const revertStreak = !otherDone && habit.lastCompletedDate === today
     setState((s) => ({
@@ -753,7 +794,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
           : h,
       ),
-      scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, completedDate: undefined, completedMode: undefined } : x)),
+      scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, completedDate: undefined, completedMode: undefined, stepProgress: 0, stepDate: undefined } : x)),
     }))
     showEncouragement({ text: `已回退「${habit.name}」打卡，扣除 ${coins} 金币`, source: '习惯回退', kind: 'quote' })
   }
@@ -873,6 +914,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateScheduledTimeTag,
     removeScheduledHabit,
     completeScheduledHabit,
+    stepScheduledHabit,
     undoScheduledHabit,
     pushFire,
     removeFire,

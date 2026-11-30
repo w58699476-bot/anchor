@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   Calendar,
@@ -47,6 +47,46 @@ function center(el: HTMLElement) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 }
 
+function useAnimatedNumber(target: number, duration = 400): number {
+  const [display, setDisplay] = useState(target)
+  const prevRef = useRef(target)
+  useEffect(() => {
+    if (target === prevRef.current) return
+    const start = prevRef.current
+    const diff = target - start
+    const startTime = performance.now()
+    let raf = 0
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration)
+      const eased = 1 - Math.pow(1 - t, 3)
+      setDisplay(Math.round(start + diff * eased))
+      if (t < 1) raf = requestAnimationFrame(tick)
+      else prevRef.current = target
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [target, duration])
+  return display
+}
+
+function RingButton({ progress, label, color, done, onClick }: { progress: number; label: string; color: string; done: boolean; onClick: (el: HTMLElement) => void }) {
+  const size = 42
+  const R = 17
+  const C = 2 * Math.PI * R
+  const frac = Math.min(1, Math.max(0, progress))
+  return (
+    <button onClick={(e) => onClick(e.currentTarget)} style={{ width: size, height: size, borderRadius: '50%', position: 'relative', flexShrink: 0, background: 'transparent', border: 'none', padding: 0, cursor: done ? 'default' : 'pointer' }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        <circle cx={size / 2} cy={size / 2} r={R} fill="none" stroke="var(--border)" strokeWidth={4} />
+        {!done && <circle cx={size / 2} cy={size / 2} r={R} fill="none" stroke={color} strokeWidth={4} strokeLinecap="round" strokeDasharray={`${frac * C} ${C}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: 'stroke-dasharray 0.2s' }} />}
+      </svg>
+      <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: done ? '#137333' : 'var(--text)' }}>
+        {done ? '✓' : label}
+      </span>
+    </button>
+  )
+}
+
 function metaText(t: Task): string {
   if (t.type === 'periodic') {
     const days = t.weekdays.map((w) => WEEKDAYS[w]).join('/')
@@ -57,10 +97,11 @@ function metaText(t: Task): string {
 }
 
 export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
-  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, undoScheduledHabit } = useApp()
+  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoScheduledHabit } = useApp()
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState(false)
   const [focused, setFocused] = useState(false)
+  const animatedCoins = useAnimatedNumber(coins)
 
   const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
   const todayDone = useMemo(() => sortTasks(tasks.filter((t) => t.done && t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === dayStr(new Date()))), [tasks])
@@ -130,10 +171,11 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
         <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
           <button
             onClick={() => onNavigate('bank')}
+            data-fire-target="coins"
             style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
           >
             <Coins size={18} strokeWidth={1.75} />
-            <span className="tabular" style={{ fontWeight: 600 }}>{coins}</span>
+            <span className="tabular" style={{ fontWeight: 600 }}>{animatedCoins}</span>
           </button>
           {settings.quickCapsules.map((c) => {
             const Icon = TARGET_ICONS[c.target] ?? Plus
@@ -170,20 +212,29 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                       if (!h) return null
                       const done = sch.completedDate === dayStr(new Date())
                       return (
-                        <div key={sch.id} className="task-card" style={{ opacity: done ? 0.55 : 1 }}>
+                        <div key={sch.id} className="task-card" style={{ opacity: done ? 0.6 : 1 }}>
                           <span style={{ width: 8, height: 8, borderRadius: '50%', background: h.color, flexShrink: 0 }} />
-                          <span className="t-body flex-1 min-w-0" style={{ color: 'var(--text)', textDecoration: done ? 'line-through' : 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {h.name}{sch.timeTag ? ` · ${sch.timeTag}` : ''}
-                          </span>
+                          <div className="min-w-0 flex-1">
+                            <span className="t-body" style={{ color: 'var(--text)', textDecoration: done ? 'line-through' : 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+                              {h.name}{sch.timeTag ? ` · ${sch.timeTag}` : ''}
+                            </span>
+                            {h.wishes[0] && <p className="t-small" style={{ color: 'var(--text3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.wishes[0]}</p>}
+                            <p className="t-small tabular" style={{ color: 'var(--text3)' }}>{sch.stepProgress || 0}/{h.normalValue}</p>
+                          </div>
                           {done ? (
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <span className="t-small" style={{ color: '#137333', whiteSpace: 'nowrap' }}>{sch.completedMode === 'normal' ? '正常完成' : '保底'}</span>
-                              <button className="chip" style={{ padding: '4px 10px' }} onClick={() => undoScheduledHabit(sch.id)}>回退</button>
-                            </div>
+                            <button className="chip" style={{ padding: '4px 10px', flexShrink: 0 }} onClick={() => undoScheduledHabit(sch.id)}>回退</button>
                           ) : (
-                            <div className="flex shrink-0 gap-1.5">
-                              <button className="chip" style={{ padding: '4px 10px', background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={(e) => completeHabit(sch.id, 'normal', e.currentTarget)}>正常 +{h.normalCoins}</button>
-                              <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => completeHabit(sch.id, 'fallback', e.currentTarget)}>保底 +{h.fallbackCoins}</button>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <RingButton
+                                progress={(sch.stepProgress || 0) / Math.max(1, h.normalValue)}
+                                label={`+${h.stepValue || h.normalValue}`}
+                                color={h.color}
+                                done={false}
+                                onClick={(el) => { const r = el.getBoundingClientRect(); stepScheduledHabit(sch.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 }) }}
+                              />
+                              {(sch.stepProgress || 0) > 0 && (
+                                <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => completeHabit(sch.id, 'fallback', e.currentTarget)}>保底</button>
+                              )}
                             </div>
                           )}
                         </div>

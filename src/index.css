@@ -395,3 +395,23 @@ input[type="range"].glass-range::-webkit-slider-thumb {
 .no-scroll::-webkit-scrollbar {
   display: none;
 }
+
+@keyframes pulse-hit {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pulse-hit {
+  animation: pulse-hit 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.page,
+.overlay-shell {
+  transition: opacity 0.2s ease;
+}

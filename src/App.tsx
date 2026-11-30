@@ -184,7 +184,7 @@ export default function App() {
       {!overlay && !menuOpen && (
         <nav className="bottom-nav">
           {TABS.map((t) => (
-            <button key={t.id} className={`nav-item ${page === t.id ? 'active' : ''}`} onClick={() => setPage(t.id)}>
+            <button key={t.id} className={`nav-item ${page === t.id ? 'active' : ''}`} onClick={() => setPage(t.id)} data-fire-target={t.id === 'growth' ? 'growth' : undefined}>
               <span className="nav-pill"><t.icon size={18} strokeWidth={1.75} /></span>
               <span className="nav-label">{t.label}</span>
             </button>
