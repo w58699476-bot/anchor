@@ -1,3 +1,5 @@
+import type { HabitKind } from './types'
+
 export async function generateEncouragement(key: string, prompt: string): Promise<string> {
   if (!key) throw new Error('no key')
   const res = await fetch('https://api.deepseek.com/chat/completions', {
@@ -67,7 +69,13 @@ const UNIT_BASE: Record<string, { normal: number; total: number }> = {
  * 科学总量与比重智能测算：配置 deepseekKey 时调用 DeepSeek 结合明确愿望测算，
  * 离线或未填 Key 时回退内置本地规则。
  */
-function localEstimate(params: { name: string; wishes: string[]; normalAction: string; fallbackAction: string }): HabitEstimate {
+function localEstimate(params: { name: string; wishes: string[]; normalAction: string; fallbackAction: string; kind?: HabitKind }): HabitEstimate {
+  if (params.kind === 'quit') {
+    return { totalTarget: 66, unit: '天', normalValue: 1, fallbackValue: 1, normalCoins: 15, fallbackCoins: 3, reason: '戒除类习惯：66 天形成稳固神经回路，单位「天」' }
+  }
+  if (params.kind === 'normal') {
+    return { totalTarget: 60, unit: '次', normalValue: 1, fallbackValue: 1, normalCoins: 15, fallbackCoins: 3, reason: '普通类习惯：60 次形成习惯，单位「次」' }
+  }
   const text = [params.name, params.normalAction, params.fallbackAction].join(' ')
   const unit = pickUnit(text)
   const base = UNIT_BASE[unit] ?? { normal: 1, total: 66 }
@@ -87,7 +95,7 @@ function localEstimate(params: { name: string; wishes: string[]; normalAction: s
 
 export async function estimateHabitGoal(
   key: string,
-  params: { name: string; wishes: string[]; normalAction: string; fallbackAction: string },
+  params: { name: string; wishes: string[]; normalAction: string; fallbackAction: string; kind?: HabitKind },
 ): Promise<HabitEstimate> {
   const local = localEstimate(params)
   if (!key) return local

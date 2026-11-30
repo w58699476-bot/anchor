@@ -145,6 +145,8 @@ export interface NativeStatus {
 
 export type ScheduleSlot = 'morning' | 'afternoon' | 'evening'
 
+export type HabitKind = 'normal' | 'quit' | 'quantifiable'
+
 export interface HabitCard {
   id: string
   name: string
@@ -162,6 +164,9 @@ export interface HabitCard {
   lastCompletedDate?: string
   color: string
   createdAt: number
+  kind?: HabitKind
+  stepValue?: number
+  anyAmountCounts?: boolean
 }
 
 export interface ScheduledHabit {
