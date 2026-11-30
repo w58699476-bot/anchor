@@ -134,9 +134,6 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                         <span className="t-body flex-1 min-w-0" style={{ color: 'var(--text)', textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.5 : 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {h.name}{sch.timeTag ? ` · ${sch.timeTag}` : ''}
                         </span>
-                        {done && (
-                          <span className="t-small" style={{ color: '#137333', whiteSpace: 'nowrap' }}>{sch.completedMode === 'normal' ? '正常完成' : '今日保底'}</span>
-                        )}
                         <button onClick={(e) => { e.stopPropagation(); setTimeFor(timeFor === sch.id ? null : sch.id) }} style={{ color: 'var(--text3)' }}><Clock size={16} strokeWidth={1.75} /></button>
                         <button disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i - 1) }} style={{ color: i === 0 ? 'var(--border)' : 'var(--text3)' }}><ArrowUp size={16} strokeWidth={1.75} /></button>
                         <button disabled={i === items.length - 1} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i + 1) }} style={{ color: i === items.length - 1 ? 'var(--border)' : 'var(--text3)' }}><ArrowDown size={16} strokeWidth={1.75} /></button>

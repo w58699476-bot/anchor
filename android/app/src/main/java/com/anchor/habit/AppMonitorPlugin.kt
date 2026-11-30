@@ -234,6 +234,25 @@ class AppMonitorPlugin : Plugin() {
         }.start()
     }
 
+    @PluginMethod
+    fun fetchUrl(call: PluginCall) {
+        val url = call.getString("url")
+        if (url == null || url.isBlank()) {
+            call.reject("缺少地址")
+            return
+        }
+        Thread {
+            try {
+                val text = fetchText(url)
+                val ret = JSObject()
+                ret.put("body", text)
+                handler.post { call.resolve(ret) }
+            } catch (e: Exception) {
+                handler.post { call.reject("请求失败", e) }
+            }
+        }.start()
+    }
+
     /**
      * 合并 UsageEvents（近 7 天活跃应用）与 PackageManager.queryIntentActivities
      * （ACTION_MAIN + CATEGORY_LAUNCHER），排除自身包名，提取 96×96 Base64 真实图标，
@@ -320,6 +339,35 @@ class AppMonitorPlugin : Plugin() {
                 try { outStream.close() } catch (_: Exception) {}
                 try { inStream.close() } catch (_: Exception) {}
             }
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    private fun fetchText(url: String): String {
+        var conn: HttpURLConnection? = null
+        try {
+            var currentUrl = url
+            var redirects = 0
+            while (redirects < 5) {
+                val c = URL(currentUrl).openConnection() as HttpURLConnection
+                conn = c
+                c.instanceFollowRedirects = false
+                c.connectTimeout = 15000
+                c.readTimeout = 20000
+                c.setRequestProperty("User-Agent", "Anchor/1.0")
+                val code = c.responseCode
+                if (code == HttpURLConnection.HTTP_MOVED_PERM || code == HttpURLConnection.HTTP_MOVED_TEMP || code == 307 || code == 308) {
+                    val loc = c.getHeaderField("Location") ?: throw Exception("重定向缺少 Location")
+                    c.disconnect()
+                    currentUrl = if (loc.startsWith("http")) loc else URL(URL(currentUrl), loc).toString()
+                    redirects++
+                    continue
+                }
+                break
+            }
+            val c = conn ?: throw Exception("连接失败")
+            return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             try { conn?.disconnect() } catch (_: Exception) {}
         }

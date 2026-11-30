@@ -59,7 +59,7 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
   const runEstimate = async () => {
     const r = await estimateHabitGoal(settings.deepseekKey, { name: draft.name, wishes: draft.wishes, normalAction: draft.normalAction, fallbackAction: draft.fallbackAction, kind: draft.kind })
     setEstimate(r)
-    set({ normalValue: String(r.normalValue), unit: r.unit, fallbackValue: String(r.fallbackValue), totalTarget: String(r.totalTarget), normalCoins: String(r.normalCoins), fallbackCoins: String(r.fallbackCoins) })
+    set({ normalValue: String(r.normalValue), unit: r.unit, fallbackValue: String(r.fallbackValue), totalTarget: String(r.totalTarget), normalCoins: String(r.normalCoins), fallbackCoins: String(r.fallbackCoins), stepValue: String(Math.min(Number(draft.stepValue) || 1, r.normalValue)) })
   }
 
   const openWizard = () => {
@@ -230,11 +230,11 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
                     <button onClick={() => setDraft((d) => ({ ...d, wishes: d.wishes.filter((_, j) => j !== i) }))} style={{ color: 'var(--text3)' }}><X size={16} strokeWidth={1.75} /></button>
                   </div>
                 ))}
+                <input className="capsule-input" placeholder="如：能读懂原版书" value={wishInput} onChange={(e) => setWishInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addWish()} />
                 <div className="flex items-center gap-2">
-                  <input className="capsule-input flex-1" placeholder="如：能读懂原版书" value={wishInput} onChange={(e) => setWishInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addWish()} />
-                  <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={addWish}>+ 添加一条愿望</button>
+                  <button className="chip flex-1" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={addWish}>+ 添加一条愿望</button>
+                  <button className="chip flex-1" onClick={() => setStep(2)}>暂时跳过，以后再想</button>
                 </div>
-                <button className="chip self-start" onClick={() => setStep(2)}>暂时跳过，以后再想</button>
               </div>
             )}
 
@@ -349,7 +349,7 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
                     <div style={{ height: 50, borderRadius: 16, background: 'var(--canvas)', padding: '0 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <span className="t-body" style={{ color: 'var(--text)' }}>每日目标</span>
                       <div className="flex items-center gap-2">
-                        <button onClick={() => set({ normalValue: String(Math.max(1, (Number(draft.normalValue) || 1) - 1)) })} style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}>-</button>
+                        <button onClick={() => { const nv = Math.max(1, (Number(draft.normalValue) || 1) - 1); const sv = Math.min(Number(draft.stepValue) || 1, nv); set({ normalValue: String(nv), stepValue: String(sv) }) }} style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}>-</button>
                         <input className="tabular" value={draft.normalValue} onChange={(e) => set({ normalValue: e.target.value.replace(/\D/g, '') })} inputMode="numeric" style={{ width: 60, textAlign: 'center', fontWeight: 600, background: 'transparent', border: 'none', outline: 'none', color: 'var(--text)' }} />
                         <button onClick={() => set({ normalValue: String((Number(draft.normalValue) || 0) + 1) })} style={{ width: 32, height: 32, borderRadius: '50%', background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}>+</button>
                       </div>

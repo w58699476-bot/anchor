@@ -3,7 +3,7 @@ import { ArrowLeft, Check, Plus } from 'lucide-react'
 import type { ThemeId } from '../types'
 import { THEMES } from '../data'
 import { useApp } from '../store'
-import { canRequestPackageInstalls, openInstallUnknownAppsSettings, downloadAndInstallApk } from '../nativeMonitor'
+import { canRequestPackageInstalls, openInstallUnknownAppsSettings, downloadAndInstallApk, fetchRemoteText } from '../nativeMonitor'
 
 const THEME_SQUARE: Record<ThemeId, { bg: string; letter: string; letterGradient?: boolean }> = {
   system: { bg: '#FFFFFF', letter: '#1F1F1F', letterGradient: true },
@@ -49,17 +49,17 @@ function UpdatePanel() {
 
   const repo = __GITHUB_REPO__
   const commit = __APP_COMMIT__
+  const cleanPrefix = prefix.trim() ? (prefix.trim().endsWith('/') ? prefix.trim() : prefix.trim() + '/') : ''
 
-  const versionUrl = () => `${prefix}https://github.com/${repo}/releases/download/latest/version.json?t=${Date.now()}`
+  const versionUrl = () => `${cleanPrefix}https://github.com/${repo}/releases/download/latest/version.json?t=${Date.now()}`
 
   const check = async () => {
     setChecking(true)
     setError('')
     setRemote(null)
     try {
-      const res = await fetch(versionUrl())
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      setRemote((await res.json()) as RemoteVersion)
+      const text = await fetchRemoteText(versionUrl())
+      setRemote(JSON.parse(text) as RemoteVersion)
     } catch (e) {
       setError('检查更新失败：' + (e instanceof Error ? e.message : String(e)))
     } finally {
@@ -81,7 +81,7 @@ function UpdatePanel() {
         setDownloading(false)
         return
       }
-      const apkUrl = `${prefix}https://github.com/${repo}/releases/download/latest/app-debug.apk`
+      const apkUrl = `${cleanPrefix}https://github.com/${repo}/releases/download/latest/app-debug.apk`
       await downloadAndInstallApk(apkUrl, (p) => setPercent(p))
     } catch (e) {
       setError('下载失败：' + (e instanceof Error ? e.message : String(e)))
@@ -278,6 +278,25 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
           />
         </div>
 
+        {/* 应用更新 */}
+        <UpdatePanel />
+
+        {/* AI 测算与鼓励 */}
+        <div className="card flex flex-col gap-3 p-5" style={{ background: 'var(--surface-high)', marginTop: 24 }}>
+          <div>
+            <p className="t-card" style={{ color: 'var(--text)' }}>AI 测算与鼓励</p>
+            <p className="t-label" style={{ color: 'var(--text3)' }}>DeepSeek API Key（本地保存，用于科学总量测算与鼓励金句）</p>
+          </div>
+          <input
+            type="password"
+            className="chip"
+            placeholder="sk-..."
+            value={settings.deepseekKey}
+            onChange={(e) => updateSettings({ deepseekKey: e.target.value })}
+            style={{ color: 'var(--text)' }}
+          />
+        </div>
+
         {/* shortcut management */}
         <div style={{ marginTop: 24 }}>
           <div className="flex items-center justify-between">
@@ -326,9 +345,6 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             ))}
           </div>
         </div>
-
-        {/* 应用更新 */}
-        <UpdatePanel />
 
         {/* save */}
         <button

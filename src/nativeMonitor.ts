@@ -1,6 +1,7 @@
 // 原生 Android 桥接层（对接 Capacitor 插件 com.anchor.habit.AppMonitorPlugin）
 
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import type { PluginListenerHandle } from '@capacitor/core'
 
 export interface InstalledApp {
   packageName: string
@@ -53,6 +54,8 @@ interface AppMonitorNative {
   canRequestPackageInstalls(): Promise<{ canRequest: boolean }>
   openInstallUnknownAppsSettings(): Promise<void>
   downloadAndInstallApk(options: { url: string }): Promise<void>
+  addListener(eventName: 'apkDownloadProgress', listenerFunc: (data: { percent: number }) => void): Promise<PluginListenerHandle>
+  fetchUrl(options: { url: string }): Promise<{ body: string }>
 }
 
 const AppMonitor = registerPlugin<AppMonitorNative>('AppMonitor')
@@ -153,16 +156,21 @@ export async function openInstallUnknownAppsSettings(): Promise<void> {
 /** 下载 APK 并唤起系统安装器，实时回传下载百分比 */
 export async function downloadAndInstallApk(url: string, onProgress?: (percent: number) => void): Promise<void> {
   if (!isNative()) return
-  const handler = onProgress
-    ? (e: Event) => {
-        const detail = (e as CustomEvent).detail
-        onProgress(typeof detail?.percent === 'number' ? detail.percent : 0)
-      }
-    : undefined
-  if (handler) window.addEventListener('apkDownloadProgress', handler)
+  const handle = onProgress ? await AppMonitor.addListener('apkDownloadProgress', (d) => onProgress(d.percent)) : undefined
   try {
     await AppMonitor.downloadAndInstallApk({ url })
   } finally {
-    if (handler) window.removeEventListener('apkDownloadProgress', handler)
+    if (handle) await handle.remove()
   }
+}
+
+/** 通过原生 HttpURLConnection 请求远程文本（绕过 WebView 重定向 CORS 限制），浏览器环境回退 fetch */
+export async function fetchRemoteText(url: string): Promise<string> {
+  if (!isNative()) {
+    const res = await fetch(url)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return await res.text()
+  }
+  const r = await AppMonitor.fetchUrl({ url })
+  return r.body
 }
