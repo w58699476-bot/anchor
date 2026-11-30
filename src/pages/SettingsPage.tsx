@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { ArrowLeft, Check, Plus } from 'lucide-react'
 import type { ThemeId } from '../types'
 import { THEMES } from '../data'
@@ -127,7 +127,8 @@ function UpdatePanel() {
 }
 
 export function SettingsPage({ onBack }: { onBack: () => void }) {
-  const { settings, updateSettings, resetAll } = useApp()
+  const { settings, updateSettings, resetAll, exportJSON, importJSON } = useApp()
+  const fileRef = useRef<HTMLInputElement | null>(null)
   const opacityPct = Math.round(settings.glassOpacity * 100)
 
   const resetAppearance = () => {
@@ -343,6 +344,19 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
                 </button>
               </div>
             ))}
+          </div>
+        </div>
+
+        {/* 数据备份 */}
+        <div className="card flex flex-col gap-3 p-5" style={{ background: 'var(--surface-high)', marginTop: 24 }}>
+          <div>
+            <p className="t-card" style={{ color: 'var(--text)' }}>数据备份</p>
+            <p className="t-label" style={{ color: 'var(--text3)' }}>导出/恢复本地数据（习惯、任务、金币等），卸载重装不丢失</p>
+          </div>
+          <div className="flex gap-2">
+            <button className="chip flex-1" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={exportJSON}>导出备份（JSON）</button>
+            <button className="chip flex-1" onClick={() => fileRef.current?.click()}>导入恢复</button>
+            <input ref={fileRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; if (f) importJSON(f); e.target.value = '' }} />
           </div>
         </div>
 

@@ -8,7 +8,7 @@ android {
         applicationId "com.anchor.habit"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        versionCode (System.getenv("GITHUB_RUN_NUMBER")?.toInteger() ?: 1) + 10
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -17,7 +17,18 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        anchor {
+            storeFile file('anchor.keystore')
+            storePassword 'anchor123456'
+            keyAlias 'anchor'
+            keyPassword 'anchor123456'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.anchor
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
