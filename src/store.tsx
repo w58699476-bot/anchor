@@ -25,6 +25,7 @@ import {
   DEFAULT_STUDY_APPS,
   DEFAULT_TRACKS,
   QUOTE_LIBRARY,
+  STORY_LIBRARY,
   VALLEY_STORIES,
   WISH_PRESETS,
 } from './data'
@@ -110,6 +111,8 @@ interface PersistedState {
   diary: DiaryEntry[]
   wishes: WishItem[]
   savedQuotes: Quote[]
+  seenQuoteIds: string[]
+  seenStoryIds: string[]
   studyApps: DockItem[]
   customSubjects: { id: string; name: string }[]
   focusMinutes: number
@@ -166,6 +169,8 @@ function defaultPersisted(): PersistedState {
     ],
     wishes: WISH_PRESETS.map((w) => ({ ...w })),
     savedQuotes: [QUOTE_LIBRARY[0]],
+    seenQuoteIds: [],
+    seenStoryIds: [],
     studyApps: JSON.parse(JSON.stringify(DEFAULT_STUDY_APPS)),
     customSubjects: [],
     focusMinutes: 0,
@@ -192,6 +197,8 @@ function load(): PersistedState {
       diary: parsed.diary ?? base.diary,
       wishes: parsed.wishes ?? base.wishes,
       savedQuotes: parsed.savedQuotes ?? base.savedQuotes,
+      seenQuoteIds: parsed.seenQuoteIds ?? base.seenQuoteIds,
+      seenStoryIds: parsed.seenStoryIds ?? base.seenStoryIds,
       studyApps: parsed.studyApps ?? base.studyApps,
       customSubjects: parsed.customSubjects ?? base.customSubjects,
       focusMinutes: parsed.focusMinutes ?? base.focusMinutes,
@@ -215,6 +222,8 @@ interface AppContextValue {
   diary: DiaryEntry[]
   wishes: WishItem[]
   savedQuotes: Quote[]
+  seenQuoteIds: string[]
+  seenStoryIds: string[]
   studyApps: DockItem[]
   customSubjects: { id: string; name: string }[]
   focusMinutes: number
@@ -254,6 +263,8 @@ interface AppContextValue {
   removeDiary: (id: string) => void
   saveQuote: (q: Quote) => void
   removeQuote: (i: number) => void
+  nextQuote: () => Quote
+  nextStory: () => Quote
   completeBoredom: (actionId: string, from: { x: number; y: number }) => void
   addWish: (name: string, cost: number) => void
   redeemWish: (id: string) => void
@@ -510,9 +521,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const removeDiary = (id: string) => setState((s) => ({ ...s, diary: s.diary.filter((d) => d.id !== id) }))
 
   const saveQuote = (q: Quote) =>
-    setState((s) => (s.savedQuotes.some((x) => x.text === q.text) ? s : { ...s, savedQuotes: [q, ...s.savedQuotes] }))
+    setState((s) => (s.savedQuotes.some((x) => x.text.trim() === q.text.trim()) ? s : { ...s, savedQuotes: [q, ...s.savedQuotes] }))
 
   const removeQuote = (i: number) => setState((s) => ({ ...s, savedQuotes: s.savedQuotes.filter((_, idx) => idx !== i) }))
+
+  const nextQuote = (): Quote => {
+    const seen = state.seenQuoteIds
+    const unread = QUOTE_LIBRARY.filter((q) => !seen.includes(q.id || q.text))
+    const pick = unread.length > 0 ? unread[Math.floor(Math.random() * unread.length)] : QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)]
+    const id = pick.id || pick.text
+    const nextSeen = unread.length <= 1 ? [id] : [...seen, id]
+    setState((s) => ({ ...s, seenQuoteIds: nextSeen }))
+    return pick
+  }
+
+  const nextStory = (): Quote => {
+    const seen = state.seenStoryIds
+    const unread = STORY_LIBRARY.filter((q) => !seen.includes(q.id || q.text))
+    const pick = unread.length > 0 ? unread[Math.floor(Math.random() * unread.length)] : STORY_LIBRARY[Math.floor(Math.random() * STORY_LIBRARY.length)]
+    const id = pick.id || pick.text
+    const nextSeen = unread.length <= 1 ? [id] : [...seen, id]
+    setState((s) => ({ ...s, seenStoryIds: nextSeen }))
+    return pick
+  }
 
   const completeBoredom = (actionId: string, from: { x: number; y: number }) => {
     const action = BOREDOM_ACTIONS.find((a) => a.id === actionId)
@@ -892,6 +923,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     spendCoins,
     saveQuote,
     removeQuote,
+    nextQuote,
+    nextStory,
     completeBoredom,
     addMonitoredApp,
     setLimitEnabled,

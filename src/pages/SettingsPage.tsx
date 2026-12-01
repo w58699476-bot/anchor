@@ -19,7 +19,7 @@ const TARGET_NAMES: Record<string, string> = {
   study: '学习区',
   todos: '每日必办',
   diary: '日记随笔',
-  quotes: '金句展示',
+  quotes: '金句与故事',
   memos: '备忘录',
   boredom: '无聊急救',
   finance: '理财',

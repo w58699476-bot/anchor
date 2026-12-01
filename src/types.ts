@@ -64,8 +64,12 @@ export interface DockItem {
 }
 
 export interface Quote {
+  id?: string
+  kind?: 'quote' | 'story'
+  title?: string
   text: string
   source: string
+  ai?: boolean
 }
 
 export interface Memo {

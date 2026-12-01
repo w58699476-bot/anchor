@@ -23,7 +23,7 @@ const ITEMS: { name: string; target: string; icon: LucideIcon; bg: string; fg: s
   { name: '学习区', target: 'study', icon: GraduationCap, bg: '#E8F0FE', fg: '#0B57D0' },
   { name: '每日必办', target: 'todos', icon: ListChecks, bg: '#E6F4EA', fg: '#137333' },
   { name: '日记随笔', target: 'diary', icon: BookOpen, bg: '#FCE8E6', fg: '#B3261E' },
-  { name: '金句展示', target: 'quotes', icon: Quote, bg: '#F3E8FD', fg: '#6E41E2' },
+  { name: '金句与故事', target: 'quotes', icon: Quote, bg: '#F3E8FD', fg: '#6E41E2' },
   { name: '备忘录', target: 'memos', icon: StickyNote, bg: '#FEF7E0', fg: '#8D5B00' },
   { name: '无聊急救', target: 'boredom', icon: Zap, bg: '#FBE9E7', fg: '#BF360C' },
   { name: '应用监控', target: 'monitor', icon: ShieldCheck, bg: '#E8F0FE', fg: '#0B57D0' },

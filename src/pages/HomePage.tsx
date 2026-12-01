@@ -4,7 +4,6 @@ import {
   Calendar,
   CalendarClock,
   Check,
-  Clock,
   Coins,
   Gift,
   GraduationCap,
@@ -26,6 +25,8 @@ import { QUADRANTS } from '../data'
 import { useApp } from '../store'
 import { Brand } from '../icons'
 import { TaskEditor, TaskDraft, deadlineLabel, effectiveTime, isDueToday, sortTasks, WEEKDAYS, dayStr } from './shared'
+import { parseOrSplitTasks } from '../ai'
+import type { ParsedTask } from '../ai'
 
 const TARGET_ICONS: Record<string, LucideIcon> = {
   study: GraduationCap,
@@ -99,8 +100,12 @@ function metaText(t: Task): string {
 export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
   const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoScheduledHabit } = useApp()
   const [input, setInput] = useState('')
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [focused, setFocused] = useState(false)
+  const [aiPanel, setAiPanel] = useState(false)
+  const [aiText, setAiText] = useState('')
+  const [parsedTasks, setParsedTasks] = useState<ParsedTask[]>([])
+  const [aiLoading, setAiLoading] = useState(false)
   const animatedCoins = useAnimatedNumber(coins)
 
   const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
@@ -114,7 +119,46 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
 
   const addFromEditor = (d: TaskDraft) => {
     addTask(d)
-    setEditing(false)
+    setEditing(null)
+  }
+
+  const runAi = async () => {
+    if (!input.trim()) {
+      setAiPanel((v) => !v)
+      return
+    }
+    setAiLoading(true)
+    setAiPanel(true)
+    try {
+      setParsedTasks(await parseOrSplitTasks(settings.deepseekKey, input.trim()))
+    } catch {
+      setParsedTasks([])
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const aiSplit = async () => {
+    if (!aiText.trim()) return
+    setAiLoading(true)
+    try {
+      setParsedTasks(await parseOrSplitTasks(settings.deepseekKey, aiText.trim()))
+    } catch {
+      setParsedTasks([])
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const addAll = () => {
+    parsedTasks.forEach((t) => addTask({ ...t, dayTimes: t.dayTimes || {} }))
+    setParsedTasks([])
+    setInput('')
+  }
+
+  const addOne = (t: ParsedTask) => {
+    addTask({ ...t, dayTimes: t.dayTimes || {} })
+    setParsedTasks((arr) => arr.filter((x) => x !== t))
   }
 
   const completeHabit = (scheduleId: string, mode: 'normal' | 'fallback', el: HTMLElement) => {
@@ -160,12 +204,71 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
             placeholder="添加任务"
             style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', fontSize: 'var(--fs-input)', color: 'var(--text)', fontWeight: 400 }}
           />
-          <button onClick={() => setEditing((v) => !v)} aria-label="执行时间" style={{ background: 'none' }}>{iconBtn(Clock)}</button>
-          <button onClick={() => setEditing((v) => !v)} aria-label="截止日期" style={{ background: 'none' }}>{iconBtn(Calendar)}</button>
-          <button onClick={() => setEditing((v) => !v)} aria-label="周期设置" style={{ background: 'none' }}>{iconBtn(Repeat)}</button>
+          <button onClick={() => setEditing(editing === 'single' ? null : 'single')} aria-label="日期与排期" style={{ background: 'none' }}>{iconBtn(Calendar)}</button>
+          <button onClick={() => setEditing(editing === 'periodic' ? null : 'periodic')} aria-label="周期设置" style={{ background: 'none' }}>{iconBtn(Repeat)}</button>
+          <button onClick={runAi} aria-label="AI 智能助手" style={{ background: 'none' }}>
+            <span style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
+              <Sparkles size={22} strokeWidth={1.75} />
+            </span>
+          </button>
         </div>
 
-        {editing && <div style={{ marginTop: 12 }}><TaskEditor onAdd={addFromEditor} onCancel={() => setEditing(false)} /></div>}
+        {editing && <div style={{ marginTop: 12 }}><TaskEditor initialType={editing} onAdd={addFromEditor} onCancel={() => setEditing(null)} /></div>}
+
+        {/* AI 智能助手面板 */}
+        {aiPanel && (
+          <div className="card flex flex-col gap-3 p-4" style={{ marginTop: 12, background: 'var(--surface-high)', borderRadius: 20 }}>
+            {input.trim() ? (
+              aiLoading ? (
+                <p className="t-label" style={{ color: 'var(--text3)' }}>AI 正在解析拆解…</p>
+              ) : parsedTasks.length > 0 ? (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="t-label" style={{ color: 'var(--text2)' }}>AI 解析结果</span>
+                    <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={addAll}>全部加入今日待办</button>
+                  </div>
+                  {parsedTasks.map((t, i) => (
+                    <div key={i} className="task-card">
+                      <div className="min-w-0 flex-1">
+                        <span className="t-body" style={{ color: 'var(--text)' }}>{t.title}</span>
+                        <p className="t-label" style={{ color: 'var(--text3)' }}>
+                          {t.type === 'periodic' ? `周期 · 周${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}{t.deadline ? ` · ${t.deadline}` : ''} · {t.coins} 金币
+                        </p>
+                      </div>
+                      <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => addOne(t)}>+ 添加</button>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <p className="t-label" style={{ color: 'var(--text3)' }}>未能解析出任务，请换一种描述。</p>
+              )
+            ) : (
+              <>
+                <div className="flex items-center gap-2">
+                  <input className="capsule-input flex-1" placeholder="输入模糊目标，AI 自动拆成可执行小步骤…" value={aiText} onChange={(e) => setAiText(e.target.value)} />
+                  <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={aiSplit} disabled={aiLoading}>{aiLoading ? '…' : 'AI 拆解'}</button>
+                </div>
+                <div className="flex gap-2">
+                  <button className="chip flex-1" onClick={() => onNavigate('quotes')}>AI 定制励志故事</button>
+                  <button className="chip flex-1" onClick={() => onNavigate('quotes')}>打开金句与故事 →</button>
+                </div>
+                {parsedTasks.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    {parsedTasks.map((t, i) => (
+                      <div key={i} className="task-card">
+                        <div className="min-w-0 flex-1">
+                          <span className="t-body" style={{ color: 'var(--text)' }}>{t.title}</span>
+                          <p className="t-label" style={{ color: 'var(--text3)' }}>{t.type === 'periodic' ? '周期' : '单次'}{t.execTime ? ` · ${t.execTime}` : ''} · {t.coins} 金币</p>
+                        </div>
+                        <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => addOne(t)}>+ 添加</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         {/* quick capsules */}
         <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>

@@ -1,9 +1,9 @@
 import React, { useState } from 'react'
-import type { TrackId } from '../types'
-import { BOREDOM_ACTIONS, MOODS, QUOTE_LIBRARY } from '../data'
-import { Dices, Sparkles, X } from 'lucide-react'
+import type { Quote, TrackId } from '../types'
+import { BOREDOM_ACTIONS, MOODS, QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
+import { Sparkles, X } from 'lucide-react'
 import { useApp } from '../store'
-import { generateEncouragement } from '../ai'
+import { generateEncouragement, generateCustomInspiration } from '../ai'
 import { LiquidCapsule } from '../views/LiquidCapsule'
 import { PageShell } from './shared'
 
@@ -72,29 +72,131 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
   )
 }
 
-/* ---------- 金句展示 ---------- */
+/* ---------- 金句与故事 ---------- */
 export function QuotesPage({ onBack }: { onBack: () => void }) {
-  const { savedQuotes, saveQuote, removeQuote, randomQuote } = useApp()
-  const [current, setCurrent] = useState(QUOTE_LIBRARY[0])
+  const { savedQuotes, saveQuote, removeQuote, nextQuote, nextStory, settings, updateSettings, habits } = useApp()
+  const [mode, setMode] = useState<'quote' | 'story'>('quote')
+  const [current, setCurrent] = useState<Quote>(QUOTE_LIBRARY[0])
+  const [scene, setScene] = useState('')
+  const [mood, setMood] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [needKey, setNeedKey] = useState(false)
+  const [keyInput, setKeyInput] = useState('')
+  const [filter, setFilter] = useState<'all' | 'quote' | 'story'>('all')
+
+  const SCENES = ['低谷蓄力', '对抗拖延', '戒断诱惑', '专注冲刺']
+
+  const switchMode = (m: 'quote' | 'story') => {
+    setMode(m)
+    setCurrent(m === 'quote' ? QUOTE_LIBRARY[0] : STORY_LIBRARY[0])
+  }
+
+  const generate = async () => {
+    if (!settings.deepseekKey) {
+      setNeedKey(true)
+      return
+    }
+    setAiLoading(true)
+    setNeedKey(false)
+    try {
+      const q = await generateCustomInspiration(settings.deepseekKey, {
+        kind: mode,
+        scene,
+        customPrompt: mood,
+        habits: habits.map((h) => ({ name: h.name, wishes: h.wishes, streak: h.streak })),
+        excludeTitles: [...savedQuotes, current].map((x) => x.title || x.text).filter(Boolean),
+      })
+      setCurrent(q)
+    } catch {
+      setCurrent(mode === 'quote' ? nextQuote() : nextStory())
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  const saveKeyAndGenerate = () => {
+    if (!keyInput.trim()) return
+    updateSettings({ deepseekKey: keyInput.trim() })
+    setKeyInput('')
+    setNeedKey(false)
+  }
+
+  const isSaved = savedQuotes.some((x) => x.text.trim() === current.text.trim())
+  const filtered = savedQuotes.filter((q) => filter === 'all' || (q.kind || 'quote') === filter)
+
   return (
-    <PageShell title="金句展示" onBack={onBack}>
+    <PageShell title="金句与故事" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
-        <div className="card flex flex-col items-center gap-2 p-6 text-center">
-          <p className="t-h1" style={{ color: 'var(--text)' }}>“{current.text}”</p>
-          <p className="t-label" style={{ color: 'var(--text3)' }}>—— {current.source}</p>
+        {/* 分段切换 */}
+        <div className="flex items-center rounded-xl p-0.5" style={{ background: 'var(--surface)' }}>
+          <button onClick={() => switchMode('quote')} style={{ flex: 1, height: 38, borderRadius: 10, background: mode === 'quote' ? 'var(--canvas)' : 'transparent', color: mode === 'quote' ? 'var(--text)' : 'var(--text3)', fontWeight: mode === 'quote' ? 600 : 400 }}>精选金句</button>
+          <button onClick={() => switchMode('story')} style={{ flex: 1, height: 38, borderRadius: 10, background: mode === 'story' ? 'var(--canvas)' : 'transparent', color: mode === 'story' ? 'var(--text)' : 'var(--text3)', fontWeight: mode === 'story' ? 600 : 400 }}>励志故事</button>
         </div>
-        <div className="flex justify-center gap-2">
-          <button className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => setCurrent(randomQuote())}><Dices size={15} strokeWidth={1.75} />AI 书海盲盒</button>
-          <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => saveQuote(current)}>♥ 收藏</button>
-        </div>
-        <div className="flex flex-col gap-2">
-          {savedQuotes.map((q, i) => (
-            <div key={i} className="task-card">
-              <span className="t-body min-w-0 flex-1" style={{ color: 'var(--text)' }}>{q.text}</span>
-              <span className="t-label" style={{ color: 'var(--text3)' }}>{q.source}</span>
-              <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeQuote(i)}><X size={16} strokeWidth={1.75} /></button>
+
+        {/* AI 定制面板 */}
+        <div className="flex flex-col gap-3 p-4" style={{ background: 'var(--surface-high)', borderRadius: 20 }}>
+          <div className="flex flex-wrap gap-1.5">
+            {SCENES.map((s) => (
+              <button key={s} className="chip" onClick={() => setScene(s)} style={scene === s ? { background: 'var(--nav-pill)', color: 'var(--primary)' } : undefined}>{s}</button>
+            ))}
+          </div>
+          <input className="capsule-input" placeholder="输入此刻心境或关键词，如：背单词想放弃（可留空）" value={mood} onChange={(e) => setMood(e.target.value)} />
+          <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={generate} disabled={aiLoading}>{aiLoading ? '生成中…' : 'AI 定制生成'}</button>
+          {needKey && (
+            <div className="flex items-center gap-2">
+              <input type="password" className="chip flex-1" placeholder="DeepSeek API Key" value={keyInput} onChange={(e) => setKeyInput(e.target.value)} style={{ color: 'var(--text)' }} />
+              <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={saveKeyAndGenerate}>保存并生成</button>
             </div>
-          ))}
+          )}
+        </div>
+
+        {/* 主阅读卡片 */}
+        <div className="flex flex-col gap-3 p-6" style={{ background: 'var(--surface-high)', borderRadius: 24 }}>
+          {current.ai && <span className="t-small self-start" style={{ background: '#D3E3FD', color: '#0B57D0', borderRadius: 9999, padding: '1px 8px', fontWeight: 600 }}>AI 定制</span>}
+          {mode === 'quote' ? (
+            <>
+              <p className="t-h1" style={{ color: 'var(--text)', textAlign: 'center' }}>“{current.text}”</p>
+              <p className="t-label" style={{ color: 'var(--text3)', textAlign: 'center' }}>—— {current.source}</p>
+            </>
+          ) : (
+            <>
+              <p className="t-card" style={{ color: 'var(--text)', fontWeight: 700 }}>{current.title}</p>
+              <p className="t-body" style={{ color: 'var(--text)', lineHeight: 1.75 }}>{current.text}</p>
+              <p className="t-label" style={{ color: 'var(--text3)' }}>—— {current.source}</p>
+            </>
+          )}
+          <div className="flex items-center justify-between">
+            <button className="chip" onClick={() => setCurrent(mode === 'quote' ? nextQuote() : nextStory())}>本地换一条</button>
+            <button className="chip" style={{ background: isSaved ? 'var(--surface)' : 'var(--primary)', color: isSaved ? 'var(--text3)' : 'var(--primary-ink)' }} onClick={() => { if (!isSaved) saveQuote(current) }}>{isSaved ? '♥ 已收藏' : '♡ 收藏'}</button>
+          </div>
+        </div>
+
+        {/* 我的收藏 */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="t-label" style={{ color: 'var(--text2)' }}>我的收藏</span>
+            <div className="flex gap-1.5">
+              {(['all', 'quote', 'story'] as const).map((f) => (
+                <button key={f} className="chip" onClick={() => setFilter(f)} style={filter === f ? { background: 'var(--nav-pill)', color: 'var(--primary)' } : undefined}>{f === 'all' ? '全部' : f === 'quote' ? '金句' : '故事'}</button>
+              ))}
+            </div>
+          </div>
+          {filtered.map((q) => {
+            const realIndex = savedQuotes.indexOf(q)
+            return (
+              <div key={q.id || q.text} className="task-card">
+                <div className="min-w-0 flex-1" onClick={() => setCurrent(q)} style={{ cursor: 'pointer' }}>
+                  <div className="flex items-center gap-2">
+                    <span className="t-small" style={{ color: 'var(--text3)', background: 'var(--surface)', borderRadius: 9999, padding: '1px 8px' }}>{q.kind === 'story' ? '故事' : '金句'}</span>
+                    {q.title && <span className="t-body" style={{ color: 'var(--text)', fontWeight: 600 }}>{q.title}</span>}
+                  </div>
+                  <div className="t-body" style={{ color: 'var(--text)' }}>{q.text}</div>
+                  <div className="t-label" style={{ color: 'var(--text3)' }}>{q.source}</div>
+                </div>
+                <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeQuote(realIndex)}><X size={16} strokeWidth={1.75} /></button>
+              </div>
+            )
+          })}
         </div>
       </div>
     </PageShell>

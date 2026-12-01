@@ -1,4 +1,5 @@
-import type { HabitKind } from './types'
+import type { HabitKind, Quote } from './types'
+import { QUOTE_LIBRARY, STORY_LIBRARY } from './data'
 
 export async function generateEncouragement(key: string, prompt: string): Promise<string> {
   if (!key) throw new Error('no key')
@@ -138,5 +139,195 @@ export async function estimateHabitGoal(
     }
   } catch {
     return local
+  }
+}
+
+/* ---------------- 任务智能解析 / 拆解 ---------------- */
+
+export interface ParsedTask {
+  title: string
+  type: 'single' | 'periodic'
+  weekdays: number[]
+  parity: 'every' | 'odd' | 'even'
+  execTime: string
+  dayTimes: Record<number, string>
+  deadline: string
+  quadrant: 'q1' | 'q2' | 'q3' | 'q4'
+  coins: number
+}
+
+const WEEKDAY_MAP: Record<string, number> = { 日: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 天: 0 }
+
+function dayOffset(label: string): number {
+  if (label === '今天') return 0
+  if (label === '明天') return 1
+  if (label === '后天') return 2
+  return 0
+}
+
+function localParseTasks(text: string): ParsedTask[] {
+  const segments = text.split(/[，。；;、]|\s+然后\s+/).map((s) => s.trim()).filter(Boolean)
+  if (segments.length === 0) return []
+  return segments.map((seg) => {
+    let type: 'single' | 'periodic' = 'single'
+    let weekdays: number[] = []
+    let parity: 'every' | 'odd' | 'even' = 'every'
+    const weekdayMatch = seg.match(/周([一二三四五六日天])/)
+    if (/每天|每日/.test(seg)) {
+      type = 'periodic'
+      weekdays = [0, 1, 2, 3, 4, 5, 6]
+    } else if (/每周|每星期/.test(seg)) {
+      type = 'periodic'
+      weekdays = [1, 2, 3, 4, 5]
+    } else if (weekdayMatch) {
+      type = 'periodic'
+      weekdays = [WEEKDAY_MAP[weekdayMatch[1]]]
+    }
+    if (seg.includes('单周')) parity = 'odd'
+    else if (seg.includes('双周')) parity = 'even'
+
+    let execTime = ''
+    const hm = seg.match(/(\d{1,2})[:：](\d{0,2})/)
+    if (hm) {
+      execTime = `${String(Number(hm[1])).padStart(2, '0')}:${String(Number(hm[2] || '0')).padStart(2, '0')}`
+    } else {
+      const am = seg.match(/(早上|上午)(\d{1,2})点/)
+      const pm = seg.match(/(晚上|下午)(\d{1,2})点/)
+      if (am) execTime = `${String(Number(am[2])).padStart(2, '0')}:00`
+      else if (pm) {
+        let h = Number(pm[2])
+        if (pm[1] === '晚上' && h < 12) h += 12
+        execTime = `${String(h).padStart(2, '0')}:00`
+      }
+    }
+
+    let deadline = ''
+    const dl = seg.match(/(今天|明天|后天)/)
+    if (dl) {
+      const d = new Date()
+      d.setDate(d.getDate() + dayOffset(dl[1]))
+      deadline = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    }
+
+    let quadrant: 'q1' | 'q2' | 'q3' | 'q4' = 'q3'
+    let coins = 10
+    if (/紧急|考试|截止|报告|马上|立刻/.test(seg)) {
+      quadrant = 'q1'
+      coins = 20
+    } else if (/学习|背|读|复习|练习|课程|英语|单词|书|笔记|写作|写/.test(seg)) {
+      quadrant = 'q2'
+      coins = 15
+    }
+
+    let title = seg
+      .replace(/每天|每日|每周|每星期|周[一二三四五六日天]|单周|双周/g, '')
+      .replace(/(早上|上午|晚上|下午)\d{1,2}点|\d{1,2}[:：]\d{0,2}/g, '')
+      .replace(/今天|明天|后天/g, '')
+      .replace(/紧急|马上|立刻/g, '')
+      .trim()
+    if (!title) title = seg
+
+    return { title, type, weekdays, parity, execTime, dayTimes: {}, deadline, quadrant, coins }
+  })
+}
+
+export async function parseOrSplitTasks(key: string, text: string): Promise<ParsedTask[]> {
+  if (!key) return localParseTasks(text)
+  try {
+    const now = new Date()
+    const res = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: [
+          {
+            role: 'system',
+            content:
+              '你是任务解析器。只输出纯 JSON 数组（禁止 Markdown 代码块），每个元素字段：title(string)、type("single"|"periodic")、weekdays(number[]，0=周日)、parity("every"|"odd"|"even")、execTime("HH:mm"或"")、dayTimes(object)、deadline("YYYY-MM-DD"或"")、quadrant("q1"|"q2"|"q3"|"q4")、coins(number)。具体任务提取为 1 条；模糊大目标拆解为 2~3 个 15 分钟内可启动的最小切片。',
+          },
+          {
+            role: 'user',
+            content: `今天是 ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} 星期${['日', '一', '二', '三', '四', '五', '六'][now.getDay()]}。请解析或拆解：${text}`,
+          },
+        ],
+        temperature: 0.3,
+        max_tokens: 1200,
+        stream: false,
+      }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    const raw: string = data?.choices?.[0]?.message?.content ?? ''
+    const m = raw.match(/\[[\s\S]*\]/)
+    if (!m) throw new Error('no array')
+    const arr = JSON.parse(m[0])
+    if (!Array.isArray(arr)) throw new Error('not array')
+    return arr
+      .map((t: any) => ({
+        title: String(t.title || '').trim(),
+        type: t.type === 'periodic' ? ('periodic' as const) : ('single' as const),
+        weekdays: Array.isArray(t.weekdays) ? t.weekdays.map(Number) : [],
+        parity: t.parity === 'odd' || t.parity === 'even' ? (t.parity as 'odd' | 'even') : ('every' as const),
+        execTime: String(t.execTime || ''),
+        dayTimes: t.dayTimes && typeof t.dayTimes === 'object' ? (t.dayTimes as Record<number, string>) : {},
+        deadline: String(t.deadline || ''),
+        quadrant: (['q1', 'q2', 'q3', 'q4'].includes(t.quadrant) ? t.quadrant : 'q3') as 'q1' | 'q2' | 'q3' | 'q4',
+        coins: Number(t.coins) || 10,
+      }))
+      .filter((t: ParsedTask) => t.title)
+  } catch {
+    return localParseTasks(text)
+  }
+}
+
+/* ---------------- 定制金句 / 微故事 ---------------- */
+
+export async function generateCustomInspiration(
+  key: string,
+  params: {
+    kind: 'quote' | 'story'
+    scene?: string
+    customPrompt?: string
+    habits?: { name: string; wishes: string[]; streak: number }[]
+    excludeTitles?: string[]
+  },
+): Promise<Quote> {
+  const kind = params.kind
+  const habitDesc = (params.habits || []).map((h) => `${h.name}（愿望：${h.wishes.join('、')}，连续 ${h.streak} 天）`).join('；')
+  const exclude = (params.excludeTitles || []).join('、')
+  const system = kind === 'quote'
+    ? '你是定制金句生成器。只输出纯 JSON 对象 {"title":"","text":"...","source":"..."}，禁止 Markdown 代码块。金句 25~45 字，深刻克制。'
+    : '你是定制励志微故事生成器。只输出纯 JSON 对象 {"title":"...","text":"...","source":"..."}，禁止 Markdown 代码块。故事 150~220 字，取真实人物/科学实验/历史典故，标题 6~12 字。'
+  const user = `用户当前习惯与愿望：${habitDesc || '无'}。所选场景：${params.scene || '通用'}。此刻心境：${params.customPrompt || ''}。请避免与这些已出现题材/人物/故事重复：${exclude || '无'}。`
+  try {
+    const res = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+        temperature: 0.9,
+        max_tokens: 500,
+        stream: false,
+      }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    const raw: string = data?.choices?.[0]?.message?.content ?? ''
+    const m = raw.match(/\{[\s\S]*\}/)
+    if (!m) throw new Error('no object')
+    const obj = JSON.parse(m[0])
+    return {
+      id: 'ai-' + Date.now(),
+      kind: params.kind,
+      title: String(obj.title || ''),
+      text: String(obj.text || ''),
+      source: String(obj.source || 'Anchor AI 定制'),
+      ai: true,
+    }
+  } catch {
+    const fallback = kind === 'quote' ? QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)] : STORY_LIBRARY[Math.floor(Math.random() * STORY_LIBRARY.length)]
+    return { ...fallback, id: 'ai-' + Date.now(), ai: true }
   }
 }
