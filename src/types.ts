@@ -99,14 +99,6 @@ export interface BoredomAction {
   track: TrackId
 }
 
-export interface BlockRule {
-  id: string
-  label: string
-  enabled: boolean
-  /** 无障碍服务识别用的机器可读键，如 'douyin.liveShop' / 'wechat.moments' */
-  feature?: string
-}
-
 export interface MonitoredApp {
   id: string
   name: string
@@ -118,7 +110,6 @@ export interface MonitoredApp {
   usedSeconds: number
   limitEnabled: boolean
   timing: boolean
-  blockRules: BlockRule[]
 }
 
 export interface UsageLog {

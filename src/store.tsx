@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type {
-  BlockRule,
   DiaryEntry,
   DockItem,
   Encouragement,
@@ -283,7 +282,6 @@ interface AppContextValue {
   grantTodayBonusById: (id: string, addedMinutes: number) => void
   setTiming: (id: string, timing: boolean) => void
   tickTimingApps: () => void
-  setBlockRule: (appId: string, ruleId: string, enabled: boolean) => void
   setBlockFlag: (feature: string, enabled: boolean) => void
   removeMonitoredApp: (id: string) => void
   setAppIconUrl: (id: string, iconUrl: string) => void
@@ -639,7 +637,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             usedSeconds: 0,
             limitEnabled: true,
             timing: false,
-            blockRules: [],
           },
         ],
       }
@@ -692,14 +689,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!changed) return s
       return { ...s, monitoredApps }
     })
-
-  const setBlockRule = (appId: string, ruleId: string, enabled: boolean) =>
-    setState((s) => ({
-      ...s,
-      monitoredApps: s.monitoredApps.map((a) =>
-        a.id === appId ? { ...a, blockRules: a.blockRules.map((r) => (r.id === ruleId ? { ...r, enabled } : r)) } : a,
-      ),
-    }))
 
   const setBlockFlag = (feature: string, enabled: boolean) =>
     setState((s) => ({ ...s, blockFlags: { ...s.blockFlags, [feature]: enabled } }))
@@ -979,7 +968,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     grantTodayBonusById,
     setTiming,
     tickTimingApps,
-    setBlockRule,
     setBlockFlag,
     removeMonitoredApp,
     setAppIconUrl,

@@ -52,8 +52,9 @@ object UsageEngine {
      */
     fun analyzeToday(context: Context, now: Long = System.currentTimeMillis()): TodayReport {
         val mgr = usm(context) ?: return TodayReport(emptyMap(), null)
-        val start = startOfToday()
-        val events = runCatching { mgr.queryEvents(start, now) }.getOrNull()
+        val todayStart = startOfToday()
+        val lookbackStart = todayStart - 12 * 3600_000L
+        val events = runCatching { mgr.queryEvents(lookbackStart, now) }.getOrNull()
             ?: return TodayReport(emptyMap(), null)
         val sessions = HashMap<String, AppSession>()
         var activePkg: String? = null
@@ -61,11 +62,12 @@ object UsageEngine {
         var activeStart = 0L
 
         fun accumulate(pkg: String, startTs: Long, endTs: Long) {
-            if (endTs <= startTs) return
-            val sec = (endTs - startTs) / 1000
+            val effectiveStart = maxOf(startTs, todayStart)
+            if (endTs <= effectiveStart) return
+            val sec = (endTs - effectiveStart) / 1000
             val prev = sessions[pkg]
             val buckets = prev?.buckets?.copyOf() ?: LongArray(12)
-            buckets[bucketIndex(startTs)] += sec
+            buckets[bucketIndex(effectiveStart)] += sec
             sessions[pkg] = AppSession(
                 seconds = (prev?.seconds ?: 0) + sec,
                 buckets = buckets,

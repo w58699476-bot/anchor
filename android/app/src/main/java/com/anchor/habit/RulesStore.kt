@@ -35,10 +35,18 @@ object RulesStore {
     fun tomorrowKey(): String = dayKey(1)
 
     fun save(context: Context, rulesJson: String, quote: String, coins: Int) {
-        prefs(context).edit()
+        val p = prefs(context)
+        // 前端尚未消费的原生扣款账单（含今日与已过期记录），其扣款已在原生侧实际发生，
+        // 同步时从余额中一并扣除，避免把旧余额覆盖回原生造成金币被无声退回。
+        val pending = runCatching { JSONArray(p.getString(KEY_PENDING, "[]")) }.getOrDefault(JSONArray())
+        var unconsumedSpent = 0
+        for (i in 0 until pending.length()) {
+            unconsumedSpent += pending.optJSONObject(i)?.optInt("spentCoins", 0) ?: 0
+        }
+        p.edit()
             .putString(KEY_RULES, rulesJson)
             .putString(KEY_QUOTE, quote)
-            .putInt(KEY_COINS, coins)
+            .putInt(KEY_COINS, maxOf(0, coins - unconsumedSpent))
             .apply()
     }
 

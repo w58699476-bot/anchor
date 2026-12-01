@@ -1,9 +1,9 @@
 import React, { Component, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CalendarDays, Menu, PenLine, Settings, TrendingUp } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Menu, PenLine, Settings, ShieldAlert, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useApp, SUPPORTED_BLOCK_APPS, effectiveLimitMinutes } from './store'
-import { isNative, startMonitoring, syncBlockingRules, consumePendingAdjustments } from './nativeMonitor'
-import type { BlockingRule } from './nativeMonitor'
+import { checkAllPermissions, isNative, startMonitoring, syncBlockingRules, consumePendingAdjustments } from './nativeMonitor'
+import type { BlockingRule, NativePermissionStatus } from './nativeMonitor'
 import { QUOTE_LIBRARY } from './data'
 import { HomePage } from './pages/HomePage'
 import { NotesPage } from './pages/NotesPage'
@@ -14,7 +14,7 @@ import { TodosPage } from './pages/TodosPage'
 import { BankPage } from './pages/BankPage'
 import { MenuGrid } from './pages/MenuGrid'
 import { DiaryPage, QuotesPage, MemosPage, BoredomPage, FinancePage } from './pages/ModulePages'
-import { MonitorPage, BlockOverlay } from './pages/MonitorPage'
+import { MonitorPage, BlockOverlay, SetupWizard } from './pages/MonitorPage'
 import { HabitsPage } from './pages/HabitsPage'
 import { SchedulePage } from './pages/SchedulePage'
 import type { MonitoredApp } from './types'
@@ -67,11 +67,14 @@ export default function App() {
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [blockedApp, setBlockedApp] = useState<MonitoredApp | null>(null)
+  const [settled, setSettled] = useState(false)
+  const [setupPerms, setSetupPerms] = useState<NativePermissionStatus | null>(null)
+  const [setupDismissed, setSetupDismissed] = useState(false)
 
   // 原生环境：冷启动即自动激活后台守护，monitoredApps 变化时同步限额 + 应用内阻止规则
   const quoteRef = useRef(QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)]?.text ?? '你在每一个有意识的决定中变得更加有意图。')
   useEffect(() => {
-    if (!isNative()) return
+    if (!isNative() || !settled) return
     const supportedPkgs = new Set(SUPPORTED_BLOCK_APPS.map((a) => a.packageName))
     const rules: BlockingRule[] = SUPPORTED_BLOCK_APPS.map((app) => {
       const monitored = monitoredApps.find((a) => a.packageName === app.packageName)
@@ -105,7 +108,7 @@ export default function App() {
       }
     }
     run()
-  }, [monitoredApps, blockFlags, coins, setNativeStatus])
+  }, [monitoredApps, blockFlags, coins, settled, setNativeStatus])
 
   // 冷启动 + 恢复前台：同步原生拦截页发生的金币续时
   useEffect(() => {
@@ -119,6 +122,8 @@ export default function App() {
         }
       } catch {
         /* ignore */
+      } finally {
+        setSettled(true)
       }
     }
     apply()
@@ -127,6 +132,30 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVis)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coins])
+
+  // 首次启动引导：原生环境冷启动即检测权限，未完成则弹出设置向导
+  useEffect(() => {
+    if (!isNative()) return
+    let cancelled = false
+    const check = async () => {
+      try {
+        const p = await checkAllPermissions()
+        if (!cancelled) setSetupPerms(p)
+      } catch {
+        /* ignore */
+      }
+    }
+    check()
+    const onVis = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [])
+
+  const setupIncomplete = !!setupPerms && !(setupPerms.usageAccess && setupPerms.overlay && setupPerms.accessibility && setupPerms.batteryOptimization)
+  const showSetupOnboarding = !setupDismissed && setupIncomplete
 
   // 系统返回键 / 侧滑手势：优先逐层关闭浮层，而不是卡死或直接退出
   useEffect(() => {
@@ -244,6 +273,25 @@ export default function App() {
           app={blockedApp}
           onClose={() => setBlockedApp(null)}
         />
+      )}
+
+      {/* 首次启动权限引导 */}
+      {showSetupOnboarding && setupPerms && (
+        <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 95, background: 'var(--canvas)', display: 'flex', flexDirection: 'column' }}>
+          <div className="page-body no-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: 24, paddingTop: 48 }}>
+            <div className="flex flex-col items-center gap-3" style={{ textAlign: 'center' }}>
+              <span style={{ width: 64, height: 64, borderRadius: 20, background: '#D3E3FD', color: '#0B57D0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <ShieldAlert size={30} strokeWidth={1.75} />
+              </span>
+              <h1 className="t-h1" style={{ color: 'var(--text)' }}>完成 Anchor 设置</h1>
+              <p className="t-body" style={{ color: 'var(--text2)' }}>开启以下权限后，守护才能精准统计并拦截超限应用。</p>
+            </div>
+            <SetupWizard perms={setupPerms} />
+            <button className="t-card" onClick={() => setSetupDismissed(true)} style={{ width: '100%', height: 48, borderRadius: 24, background: '#0B57D0', color: 'var(--canvas)', fontWeight: 600 }}>
+              进入 Anchor
+            </button>
+          </div>
+        </div>
       )}
 
       <FireLayer />

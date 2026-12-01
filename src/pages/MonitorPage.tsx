@@ -49,11 +49,6 @@ function fmtTotal(sec: number): string {
   return `${m}分`
 }
 
-const APP_COLORS = ['#4285F4', '#34A853', '#FBBC05', '#EA4335']
-
-// 每延长 1 分钟限额消耗 2 金币
-const EXTRA_MINUTE_COST = 2
-
 const COMMON_APPS: InstalledApp[] = [
   { name: '王者荣耀', packageName: 'com.tencent.tmgp.sgame' },
   { name: '抖音', packageName: 'com.ss.android.ugc.aweme' },
@@ -398,7 +393,7 @@ export function BlockOverlay({ app, onClose }: { app: MonitoredApp; onClose: () 
 }
 
 /* ---------------- 设置向导 ---------------- */
-function SetupWizard({ perms }: { perms: NativePermissionStatus }) {
+export function SetupWizard({ perms }: { perms: NativePermissionStatus }) {
   const [open, setOpen] = useState(true)
   const items = [
     { key: 'usageAccess' as const, label: '使用情况访问', desc: '统计应用真实使用时长', done: perms.usageAccess, onOpen: openUsageAccessSettings },
@@ -642,31 +637,37 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
       usedSeconds: stat?.seconds ?? 0,
       limitEnabled: true,
       timing: false,
-      blockRules: [],
     })
     setLimitInput('60')
   }
   const targetLimit = Math.max(1, Math.round(Number(limitInput) || 0))
-  const extraMinutes = sheetApp && sheetApp.id && targetLimit > sheetApp.dailyLimitMinutes ? targetLimit - sheetApp.dailyLimitMinutes : 0
-  const coinCost = extraMinutes * EXTRA_MINUTE_COST
+  const isRaise = !!sheetApp && !!sheetApp.id && targetLimit > sheetApp.dailyLimitMinutes
 
-  const saveLimit = () => {
+  const saveBaseLimit = () => {
     if (!sheetApp || !limitInput.trim()) return
-    if (extraMinutes > 0) {
-      if (coins < coinCost) return
-      if (spendCoins(coinCost)) {
-        grantTodayBonusById(sheetApp.id, extraMinutes)
-        showEncouragement({ text: `已消耗 ${coinCost} 金币，今日延长 ${extraMinutes} 分钟`, source: '限额延长', kind: 'quote' })
-        setSheetApp(null)
+    const doSave = () => {
+      if (sheetApp.id) {
+        setDailyLimit(sheetApp.id, targetLimit)
+      } else {
+        addMonitoredApp(sheetApp.name, sheetApp.packageName, targetLimit, sheetApp.iconUrl)
       }
-      return
+      setSheetApp(null)
     }
-    if (sheetApp.id) {
-      setDailyLimit(sheetApp.id, targetLimit)
+    if (isRaise) {
+      setSheetApp(null)
+      setCooldown({ appName: sheetApp.name, action: doSave })
     } else {
-      addMonitoredApp(sheetApp.name, sheetApp.packageName, targetLimit, sheetApp.iconUrl)
+      doSave()
     }
-    setSheetApp(null)
+  }
+
+  const addBonus = (minutes: number, cost: number) => {
+    if (!sheetApp || !sheetApp.id) return
+    if (coins < cost) return
+    if (spendCoins(cost)) {
+      grantTodayBonusById(sheetApp.id, minutes)
+      showEncouragement({ text: `今日已延长 ${minutes} 分钟，消耗 ${cost} 金币`, source: '临时加时', kind: 'quote' })
+    }
   }
 
   const openAddSheet = async () => {
@@ -759,9 +760,6 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
               <span className="t-label" style={{ color: '#5F6368' }}>正在连接守护服务…</span>
             </div>
           ))}
-
-        {/* 设置向导（原生） */}
-        {native && perms && <SetupWizard perms={perms} />}
 
         {/* ---------------- stats ---------------- */}
         {tab === 'stats' && (
@@ -938,7 +936,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                 <p className="t-small" style={{ color: '#5F6368' }}>{sheetApp.packageName}</p>
               </div>
             </div>
-            <p className="t-label" style={{ color: '#5F6368', marginBottom: 12 }}>每日使用限额</p>
+            <p className="t-label" style={{ color: '#5F6368', marginBottom: 8 }}>修改每日基础限额</p>
 
             <div className="flex flex-wrap gap-2" style={{ marginBottom: 10 }}>
               {[15, 30, 45, 60, 90].map((m) => (
@@ -963,24 +961,41 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
                 onChange={(e) => setLimitInput(e.target.value.replace(/\D/g, ''))}
               />
               <button
-                onClick={saveLimit}
-                disabled={extraMinutes > 0 && coins < coinCost}
+                onClick={saveBaseLimit}
                 className="t-label"
-                style={{
-                  padding: '0 18px', height: 44, borderRadius: 22, fontWeight: 600, whiteSpace: 'nowrap',
-                  background: extraMinutes > 0 && coins < coinCost ? 'var(--surface)' : '#0B57D0',
-                  color: extraMinutes > 0 && coins < coinCost ? '#9AA0A6' : 'var(--canvas)',
-                }}
+                style={{ padding: '0 18px', height: 44, borderRadius: 22, fontWeight: 600, whiteSpace: 'nowrap', background: '#0B57D0', color: 'var(--canvas)' }}
               >
-                {extraMinutes > 0 ? (coins < coinCost ? '金币不足' : `花 ${coinCost} 金币延长`) : '保存时间'}
+                保存基础限额
               </button>
             </div>
-
-            {extraMinutes > 0 && (
-              <p className="t-small" style={{ color: '#5F6368', marginBottom: 8 }}>
-                延长 {extraMinutes} 分钟需消耗 {coinCost} 金币（当前持有 {coins} 金币）
-              </p>
+            {isRaise && (
+              <p className="t-small" style={{ color: '#8D5B00', marginBottom: 10 }}>调高基础限额需经过 180 秒冷静期确认</p>
             )}
+
+            {sheetApp.id ? (
+              <div className="flex flex-col" style={{ borderTop: '1px solid var(--border)', paddingTop: 12, marginTop: 4 }}>
+                <p className="t-label" style={{ color: '#5F6368', marginBottom: 2 }}>今日临时加时（仅今日有效）</p>
+                <p className="t-small" style={{ color: '#9AA0A6', marginBottom: 10 }}>不改动每日基础限额，次日自动失效</p>
+                <div className="flex gap-2" style={{ marginBottom: 12 }}>
+                  <button
+                    className="chip flex-1"
+                    disabled={coins < 30}
+                    style={{ opacity: coins < 30 ? 0.4 : 1, background: coins >= 30 ? 'var(--primary)' : 'var(--surface)', color: coins >= 30 ? 'var(--primary-ink)' : 'var(--text3)' }}
+                    onClick={() => addBonus(15, 30)}
+                  >
+                    +15 分钟 · 30 金币
+                  </button>
+                  <button
+                    className="chip flex-1"
+                    disabled={coins < 60}
+                    style={{ opacity: coins < 60 ? 0.4 : 1, background: coins >= 60 ? 'var(--primary)' : 'var(--surface)', color: coins >= 60 ? 'var(--primary-ink)' : 'var(--text3)' }}
+                    onClick={() => addBonus(30, 60)}
+                  >
+                    +30 分钟 · 60 金币
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             {sheetApp.id ? (
               <>
