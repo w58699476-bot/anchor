@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Coins, Gamepad2, ShoppingBag } from 'lucide-react'
-import { useApp } from '../store'
+import { useApp, effectiveLimitMinutes } from '../store'
 import { AppAvatar } from '../components/AppAvatar'
 import { PageShell } from './shared'
 
@@ -21,7 +21,7 @@ const REDEEM_OPTIONS = [
 ]
 
 export function BankPage({ onBack }: { onBack: () => void }) {
-  const { coins, wishes, addWish, redeemWish, monitoredApps, setDailyLimit, spendCoins } = useApp()
+  const { coins, wishes, addWish, redeemWish, monitoredApps, grantTodayBonusById, spendCoins } = useApp()
   const [name, setName] = useState('')
   const [cost, setCost] = useState('50')
   const [countdown, setCountdown] = useState(countdownToMidnight())
@@ -94,7 +94,7 @@ export function BankPage({ onBack }: { onBack: () => void }) {
             ) : (
               funApps.map((app) => {
                 const usedMin = Math.floor(app.usedSeconds / 60)
-                const remainMin = Math.max(0, app.dailyLimitMinutes - usedMin)
+                const remainMin = Math.max(0, effectiveLimitMinutes(app) - usedMin)
                 return (
                   <div key={app.id} className="card flex flex-col gap-2 p-4">
                     <div className="flex items-center gap-3">
@@ -111,7 +111,7 @@ export function BankPage({ onBack }: { onBack: () => void }) {
                           className="chip flex-1"
                           disabled={coins < r.coins}
                           style={{ opacity: coins < r.coins ? 0.4 : 1, background: coins >= r.coins ? 'var(--primary)' : 'var(--surface)', color: coins >= r.coins ? 'var(--primary-ink)' : 'var(--text3)', fontSize: 'var(--fs-label)', whiteSpace: 'nowrap' }}
-                          onClick={() => { if (spendCoins(r.coins)) setDailyLimit(app.id, app.dailyLimitMinutes + r.minutes) }}
+                          onClick={() => { if (spendCoins(r.coins)) grantTodayBonusById(app.id, r.minutes) }}
                         >
                           {r.label}
                         </button>

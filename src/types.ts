@@ -113,6 +113,8 @@ export interface MonitoredApp {
   packageName: string
   iconUrl?: string
   dailyLimitMinutes: number
+  bonusDate?: string
+  bonusMinutes?: number
   usedSeconds: number
   limitEnabled: boolean
   timing: boolean

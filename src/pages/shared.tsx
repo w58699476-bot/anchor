@@ -45,8 +45,16 @@ function weekOfYear(d: Date): number {
   return Math.floor((d.getTime() - start.getTime()) / 86400000 / 7)
 }
 
+// 通用「今日是否已完成」判断：单次任务看 t.done；周期任务看 lastDoneAt 是否为今天（跨天自动重置）
+export function isTaskDoneToday(t: Task, now: Date): boolean {
+  if (t.type === 'periodic') {
+    return !!t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === dayStr(now)
+  }
+  return t.done
+}
+
 export function isDueToday(t: Task, now: Date): boolean {
-  if (t.done) return false
+  if (isTaskDoneToday(t, now)) return false
   if (t.type === 'periodic') {
     if (!t.weekdays.includes(now.getDay())) return false
     if (t.parity === 'odd') return weekOfYear(now) % 2 === 1

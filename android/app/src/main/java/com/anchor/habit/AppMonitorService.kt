@@ -23,12 +23,15 @@ class AppMonitorService : Service() {
         const val ACTION_UPDATE = "com.anchor.habit.UPDATE"
         const val CHANNEL_ID = "app_monitor"
         private const val NOTIFICATION_ID = 1001
-        private const val LOOP_MS = 1000L
+        private const val LOOP_MS = 2000L
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var thread: Thread? = null
+    private var lastNotifiedPkg: String? = null
+    private var lastNotifiedMinute = -1L
+    private var lastBlockAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -86,7 +89,7 @@ class AppMonitorService : Service() {
         thread?.start()
     }
 
-    /** 每秒单遍分析，实时拿 currentForeground 与已用秒数，更新通知并触发拦截 */
+    /** 定时（约每 2 秒）单遍分析，实时拿 currentForeground 与已用秒数，更新通知并触发拦截 */
     private fun tick() {
         val now = System.currentTimeMillis()
         val report = UsageEngine.analyzeToday(this, now)
@@ -100,7 +103,13 @@ class AppMonitorService : Service() {
         val used = report.sessions[fg]?.seconds ?: 0L
         val effectiveLimit = RulesStore.effectiveLimitSeconds(this, fg, limitSeconds)
         RulesStore.checkAndNotifyWarnings(this, fg, appName, used, effectiveLimit)
-        notifyUsage(appName, used, effectiveLimit.toLong())
+        // 仅在分钟数或前台应用发生变化时才刷新系统通知，避免每 2 秒无谓刷新
+        val usedMin = used / 60
+        if (lastNotifiedPkg != fg || lastNotifiedMinute != usedMin) {
+            lastNotifiedPkg = fg
+            lastNotifiedMinute = usedMin
+            notifyUsage(appName, used, effectiveLimit.toLong())
+        }
         if (used >= effectiveLimit) {
             handler.post { block(fg, appName) }
         }
@@ -116,8 +125,13 @@ class AppMonitorService : Service() {
     }
 
     private fun block(pkg: String, name: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastBlockAt < 3000L) return
+        lastBlockAt = now
         BlockOverlayManager.show(this, pkg, name)
-        launchBlockActivity(pkg, name, RulesStore.quote(this))
+        if (BlockActivity.instance == null) {
+            launchBlockActivity(pkg, name, RulesStore.quote(this))
+        }
     }
 
     private fun launchBlockActivity(pkg: String, name: String, quote: String) {

@@ -1,7 +1,7 @@
 import React, { Component, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CalendarDays, Menu, PenLine, Settings, TrendingUp } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useApp, SUPPORTED_BLOCK_APPS } from './store'
+import { useApp, SUPPORTED_BLOCK_APPS, effectiveLimitMinutes } from './store'
 import { isNative, startMonitoring, syncBlockingRules, consumePendingAdjustments } from './nativeMonitor'
 import type { BlockingRule } from './nativeMonitor'
 import { QUOTE_LIBRARY } from './data'
@@ -78,7 +78,7 @@ export default function App() {
       return {
         packageName: app.packageName,
         name: app.name,
-        limitSeconds: monitored ? monitored.dailyLimitMinutes * 60 : 0,
+        limitSeconds: monitored ? effectiveLimitMinutes(monitored) * 60 : 0,
         limitEnabled: monitored ? monitored.limitEnabled : false,
         blocks: Object.fromEntries(app.rules.map((r) => [r.feature, !!blockFlags[r.feature]])),
       }
@@ -88,7 +88,7 @@ export default function App() {
         rules.push({
           packageName: a.packageName,
           name: a.name,
-          limitSeconds: a.dailyLimitMinutes * 60,
+          limitSeconds: effectiveLimitMinutes(a) * 60,
           limitEnabled: a.limitEnabled,
           blocks: {},
         })
@@ -114,7 +114,7 @@ export default function App() {
       try {
         const adjustments = await consumePendingAdjustments()
         for (const adj of adjustments) {
-          if (adj.spentCoins > 0) spendCoins(adj.spentCoins)
+          if (adj.spentCoins > 0 && !spendCoins(adj.spentCoins)) continue
           if (adj.addedMinutes > 0) extendDailyLimitByPackage(adj.packageName, adj.addedMinutes)
         }
       } catch {

@@ -93,6 +93,7 @@ object RulesStore {
         obj.put("packageName", pkg)
         obj.put("addedMinutes", minutes)
         obj.put("spentCoins", cost)
+        obj.put("date", todayKey())
         pending.put(obj)
         p.edit()
             .putInt(KEY_COINS, coins - cost)
@@ -102,19 +103,23 @@ object RulesStore {
         return true
     }
 
-    /** 读取并清空待同步调整，同时清理对应包名的 paid 秒数，避免前端同步后重复叠加 */
+    /** 读取并清空待同步调整；仅保留今日（date == 今天）的记录返回给前端，过期的旧记录直接丢弃不应用 */
     fun consumePendingAdjustments(context: Context): JSONArray {
         val p = prefs(context)
         val pending = runCatching { JSONArray(p.getString(KEY_PENDING, "[]")) }.getOrDefault(JSONArray())
+        val today = todayKey()
+        val result = JSONArray()
         val e = p.edit()
         for (i in 0 until pending.length()) {
             val obj = pending.optJSONObject(i) ?: continue
+            if (obj.optString("date") != today) continue
             val pkg = obj.optString("packageName")
-            e.putInt("paid_${todayKey()}_$pkg", 0)
+            e.putInt("paid_${today}_$pkg", 0)
+            result.put(obj)
         }
         e.putString(KEY_PENDING, "[]")
         e.apply()
-        return pending
+        return result
     }
 
     /** 三级剩余时间预警（20/5/1 分钟），仅当有效限额大于该档位时生效 */

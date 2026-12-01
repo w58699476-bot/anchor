@@ -2,8 +2,6 @@ package com.anchor.habit
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
@@ -11,9 +9,9 @@ import org.json.JSONObject
 
 /**
  * 真正生效的「应用内阻止」无障碍服务。
- * 1) 接管秒级轮询：每 1 秒分析当前前台应用，命中限额时通过全局遮罩管理器强制回桌面并弹出遮罩；
- * 2) 监听窗口状态/内容变化，对抖音/微信/B站/小红书执行局部阻止；
- * 3) TYPE_WINDOW_STATE_CHANGED 时立即触发一次超限检查，实现打开瞬间零延迟拦截。
+ * 1) 监听窗口状态变化，TYPE_WINDOW_STATE_CHANGED 时立即触发一次超限检查，实现打开瞬间零延迟拦截；
+ * 2) 对抖音/微信/B站/小红书执行局部阻止（300ms 节流，避免信息流高速滑动时频繁递归遍历无障碍树）。
+ * 注意：后台秒级全量 UsageEvents 轮询已统一交由 AppMonitorService 处理，本服务不再自行轮询。
  */
 class AnchorAccessibilityService : AccessibilityService() {
 
@@ -21,32 +19,20 @@ class AnchorAccessibilityService : AccessibilityService() {
         var instance: AnchorAccessibilityService? = null
     }
 
-    private val handler = Handler(Looper.getMainLooper())
-    private var polling = false
     private var lastTriggerAt = 0L
-
-    private val pollTask = object : Runnable {
-        override fun run() {
-            if (!polling) return
-            checkForeground()
-            handler.postDelayed(this, 1000L)
-        }
-    }
+    private var lastCheckAt = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        startPolling()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        stopPolling()
         instance = null
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        stopPolling()
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -65,24 +51,17 @@ class AnchorAccessibilityService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             checkForeground()
         }
-        // 应用内局部阻止
-        if (shouldBlock(pkg, event)) trigger()
+        // 应用内局部阻止（300ms 节流）
+        val now = System.currentTimeMillis()
+        if (now - lastCheckAt >= 300L) {
+            lastCheckAt = now
+            if (shouldBlock(pkg, event)) trigger()
+        }
     }
 
     override fun onInterrupt() = Unit
 
-    private fun startPolling() {
-        if (polling) return
-        polling = true
-        handler.post(pollTask)
-    }
-
-    private fun stopPolling() {
-        polling = false
-        handler.removeCallbacks(pollTask)
-    }
-
-    /** 每秒单遍分析当前前台应用，命中已开启限额即强制拦截 */
+    /** 命中已开启限额即强制拦截（仅由 TYPE_WINDOW_STATE_CHANGED 触发） */
     private fun checkForeground() {
         val report = UsageEngine.analyzeToday(this)
         val pkg = report.currentForeground ?: return

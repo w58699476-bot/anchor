@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type {
   BlockRule,
   DiaryEntry,
@@ -29,6 +29,7 @@ import {
   VALLEY_STORIES,
   WISH_PRESETS,
 } from './data'
+import { isTaskDoneToday } from './pages/shared'
 
 const STORAGE_KEY = 'anchor.state.v1'
 
@@ -47,8 +48,13 @@ function getFireTarget(kind: 'coins' | 'growth'): { x: number; y: number } {
   return { x: window.innerWidth / 2, y: window.innerHeight / 2 }
 }
 
-function dayStr(d: Date): string {
+export function dayStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// 今日有效限额（分钟）：基础限额 + 当日临时加时（仅 bonusDate === 今天 时有效，跨天自动失效）
+export function effectiveLimitMinutes(a: MonitoredApp, today: string = dayStr(new Date())): number {
+  return a.dailyLimitMinutes + (a.bonusDate === today ? (a.bonusMinutes || 0) : 0)
 }
 function daysFromNow(n: number): string {
   const d = new Date()
@@ -274,6 +280,7 @@ interface AppContextValue {
   setLimitEnabled: (id: string, enabled: boolean) => void
   setDailyLimit: (id: string, minutes: number) => void
   extendDailyLimitByPackage: (packageName: string, addedMinutes: number) => void
+  grantTodayBonusById: (id: string, addedMinutes: number) => void
   setTiming: (id: string, timing: boolean) => void
   tickTimingApps: () => void
   setBlockRule: (appId: string, ruleId: string, enabled: boolean) => void
@@ -316,6 +323,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [nativeStatus, setNativeStatusState] = useState<NativeStatus>({ connected: false, error: null, syncedCount: 0 })
 
   const setNativeStatus = useCallback((patch: Partial<NativeStatus>) => setNativeStatusState((s) => ({ ...s, ...patch })), [])
+
+  // 金币实时镜像：spendCoins 在连续循环消费时基于 ref 判断余额，避免闭包读到旧余额超额扣成负数
+  const coinsRef = useRef(state.coins)
+  useEffect(() => {
+    coinsRef.current = state.coins
+  }, [state.coins])
 
   useEffect(() => {
     try {
@@ -365,10 +378,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const completeTask = (id: string, from: { x: number; y: number }) => {
     const t = state.tasks.find((x) => x.id === id)
-    if (!t || t.done) return
+    if (!t || isTaskDoneToday(t, new Date())) return
     setState((s) => ({
       ...s,
-      tasks: s.tasks.map((x) => (x.id === id ? { ...x, done: true, doneDays: x.doneDays + 1, lastDoneAt: Date.now() } : x)),
+      tasks: s.tasks.map((x) =>
+        x.id === id
+          ? x.type === 'periodic'
+            ? { ...x, doneDays: x.doneDays + 1, lastDoneAt: Date.now() }
+            : { ...x, done: true, doneDays: x.doneDays + 1, lastDoneAt: Date.now() }
+          : x,
+      ),
       coins: s.coins + t.coins,
     }))
     pushFire({ from, to: getFireTarget('coins'), color: '#F9AB00' })
@@ -377,10 +396,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const undoTask = (id: string) => {
     const t = state.tasks.find((x) => x.id === id)
-    if (!t || !t.done) return
+    if (!t || !isTaskDoneToday(t, new Date())) return
     setState((s) => ({
       ...s,
-      tasks: s.tasks.map((x) => (x.id === id ? { ...x, done: false } : x)),
+      tasks: s.tasks.map((x) =>
+        x.id === id
+          ? x.type === 'periodic'
+            ? { ...x, doneDays: Math.max(0, x.doneDays - 1), lastDoneAt: undefined }
+            : { ...x, done: false, doneDays: Math.max(0, x.doneDays - 1), lastDoneAt: undefined }
+          : x,
+      ),
       coins: Math.max(0, s.coins - t.coins),
     }))
   }
@@ -579,7 +604,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const spendCoins = (amount: number): boolean => {
     if (amount <= 0) return false
-    if (state.coins < amount) return false
+    if (coinsRef.current < amount) return false
+    coinsRef.current -= amount
     setState((s) => ({ ...s, coins: s.coins - amount }))
     return true
   }
@@ -626,13 +652,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const setDailyLimit = (id: string, minutes: number) =>
     setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, dailyLimitMinutes: Math.max(1, Math.round(minutes)) } : a)) }))
 
-  const extendDailyLimitByPackage = (packageName: string, addedMinutes: number) =>
+  const extendDailyLimitByPackage = (packageName: string, addedMinutes: number) => {
+    const today = dayStr(new Date())
     setState((s) => ({
       ...s,
       monitoredApps: s.monitoredApps.map((a) =>
-        a.packageName === packageName ? { ...a, dailyLimitMinutes: Math.max(1, a.dailyLimitMinutes + Math.round(addedMinutes)) } : a,
+        a.packageName === packageName
+          ? { ...a, bonusDate: today, bonusMinutes: (a.bonusDate === today ? (a.bonusMinutes || 0) : 0) + Math.round(addedMinutes) }
+          : a,
       ),
     }))
+  }
+
+  const grantTodayBonusById = (id: string, addedMinutes: number) => {
+    const today = dayStr(new Date())
+    setState((s) => ({
+      ...s,
+      monitoredApps: s.monitoredApps.map((a) =>
+        a.id === id
+          ? { ...a, bonusDate: today, bonusMinutes: (a.bonusDate === today ? (a.bonusMinutes || 0) : 0) + Math.round(addedMinutes) }
+          : a,
+      ),
+    }))
+  }
 
   const setTiming = (id: string, timing: boolean) =>
     setState((s) => ({ ...s, monitoredApps: s.monitoredApps.map((a) => (a.id === id ? { ...a, timing } : a)) }))
@@ -783,11 +825,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const base = sch.stepDate === today ? (sch.stepProgress || 0) : 0
     const nextStep = base + step
     const done = nextStep >= habit.normalValue
-    const streak = habit.lastCompletedDate === today ? habit.streak : habit.streak + 1
+    const nextStreak = done ? (habit.lastCompletedDate === today ? habit.streak : habit.streak + 1) : habit.streak
     setState((s) => ({
       ...s,
       coins: done ? s.coins + habit.normalCoins : s.coins,
-      habits: s.habits.map((h) => (h.id === habit.id ? { ...h, currentValue: h.currentValue + step, streak, lastCompletedDate: today } : h)),
+      habits: s.habits.map((h) =>
+        h.id === habit.id
+          ? { ...h, currentValue: h.currentValue + step, streak: done ? nextStreak : h.streak, lastCompletedDate: done ? today : h.lastCompletedDate }
+          : h,
+      ),
       scheduledHabits: s.scheduledHabits.map((x) =>
         x.id === scheduleId
           ? { ...x, stepProgress: nextStep, stepDate: today, completedDate: done ? today : undefined, completedMode: done ? 'normal' : undefined }
@@ -930,6 +976,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLimitEnabled,
     setDailyLimit,
     extendDailyLimitByPackage,
+    grantTodayBonusById,
     setTiming,
     tickTimingApps,
     setBlockRule,

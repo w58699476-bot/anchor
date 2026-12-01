@@ -109,7 +109,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
   const animatedCoins = useAnimatedNumber(coins)
 
   const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
-  const todayDone = useMemo(() => sortTasks(tasks.filter((t) => t.done && t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === dayStr(new Date()))), [tasks])
+  const todayDone = useMemo(() => sortTasks(tasks.filter((t) => !!t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === dayStr(new Date()))), [tasks])
 
   const quickAdd = () => {
     if (!input.trim()) return

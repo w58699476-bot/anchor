@@ -3,11 +3,8 @@ import {
   ArrowLeft,
   Ban,
   BarChart2,
-  Calendar,
   Check,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   EyeOff,
   Gamepad2,
@@ -24,7 +21,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import type { MonitoredApp } from '../types'
 import { QUOTE_LIBRARY } from '../data'
-import { useApp, SUPPORTED_BLOCK_APPS } from '../store'
+import { useApp, SUPPORTED_BLOCK_APPS, effectiveLimitMinutes } from '../store'
 import { AppAvatar } from '../components/AppAvatar'
 import {
   checkAllPermissions,
@@ -477,6 +474,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     usageLogs,
     coins,
     spendCoins,
+    grantTodayBonusById,
     showEncouragement,
     addMonitoredApp,
     setLimitEnabled,
@@ -496,7 +494,6 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   const [adding, setAdding] = useState(false)
   const [cooldown, setCooldown] = useState<null | { appName: string; action: () => void }>(null)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const [dayOffset, setDayOffset] = useState(0)
   const [category, setCategory] = useState<Category | 'all'>('all')
   const [chartMode, setChartMode] = useState<'bar' | 'curve'>('curve')
   const [hideZero, setHideZero] = useState(false)
@@ -565,7 +562,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   useEffect(() => {
     if (native) return
     for (const a of monitoredApps) {
-      const over = a.limitEnabled && a.usedSeconds >= a.dailyLimitMinutes * 60
+      const over = a.limitEnabled && a.usedSeconds >= effectiveLimitMinutes(a) * 60
       if (over && !shownRef.current.has(a.id)) {
         shownRef.current.add(a.id)
         onShowBlock(a)
@@ -581,7 +578,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
   const totalUsed = statsActive
     ? visibleUsageStats.reduce((s, x) => s + x.seconds, 0)
     : monitoredApps.reduce((s, a) => s + a.usedSeconds, 0)
-  const dayLabel = ['前天', '昨天', '今天'][dayOffset + 2]
+  const dayLabel = '今日统计'
   const categoryLabel = CATEGORY_LABEL[category]
   const chartData = statsActive
     ? (() => {
@@ -658,8 +655,8 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
     if (extraMinutes > 0) {
       if (coins < coinCost) return
       if (spendCoins(coinCost)) {
-        setDailyLimit(sheetApp.id, targetLimit)
-        showEncouragement({ text: `已消耗 ${coinCost} 金币，延长 ${extraMinutes} 分钟`, source: '限额延长', kind: 'quote' })
+        grantTodayBonusById(sheetApp.id, extraMinutes)
+        showEncouragement({ text: `已消耗 ${coinCost} 金币，今日延长 ${extraMinutes} 分钟`, source: '限额延长', kind: 'quote' })
         setSheetApp(null)
       }
       return
@@ -771,12 +768,9 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
           <div className="flex flex-col gap-4 pt-2">
             {/* filter bar */}
             <div className="flex items-center gap-2">
-              <div className="flex items-center" style={{ background: 'var(--surface-high)', border: '1px solid var(--border)', borderRadius: 9999, height: 36, padding: '0 6px', flexShrink: 0 }}>
-                <button onClick={() => setDayOffset((d) => Math.max(-2, d - 1))} style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#5F6368' }}><ChevronLeft size={16} strokeWidth={1.75} /></button>
-                <button onClick={() => setDayOffset(0)} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '0 8px', color: 'var(--text)', fontSize: 'var(--fs-label)' }}>
-                  <Calendar size={15} strokeWidth={1.75} style={{ color: '#5F6368' }} /> {dayLabel}
-                </button>
-                <button onClick={() => setDayOffset((d) => Math.min(0, d + 1))} style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#5F6368' }}><ChevronRight size={16} strokeWidth={1.75} /></button>
+              <div className="flex items-center gap-2" style={{ background: 'var(--surface-high)', border: '1px solid var(--border)', borderRadius: 9999, height: 36, padding: '0 12px', flexShrink: 0 }}>
+                <BarChart2 size={15} strokeWidth={1.75} style={{ color: '#5F6368' }} />
+                <span className="t-label" style={{ color: 'var(--text)' }}>{dayLabel}</span>
               </div>
               <button
                 onClick={() => setCategory((c) => CATEGORY_CYCLE[(CATEGORY_CYCLE.indexOf(c) + 1) % CATEGORY_CYCLE.length])}
@@ -859,7 +853,7 @@ export function MonitorPage({ onBack, onShowBlock }: { onBack: () => void; onSho
           <div className="flex flex-col pt-2">
             {monitoredApps.map((a) => {
               const liveUsed = usageStats.find((s) => s.packageName === a.packageName)?.seconds ?? a.usedSeconds
-              const remaining = a.dailyLimitMinutes * 60 - liveUsed
+              const remaining = effectiveLimitMinutes(a) * 60 - liveUsed
               const remainingMin = Math.max(0, Math.round(remaining / 60))
               return (
                 <div key={a.id} onClick={() => openSheet(a)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 0', minHeight: 72, cursor: 'pointer' }}>
