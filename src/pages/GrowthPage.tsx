@@ -14,13 +14,14 @@ const LEVELS = [
 ]
 
 export function GrowthPage({ onBack }: { onBack: () => void }) {
-  const { tracks, checkIn, setInvestLevel, pushFire, habits, scheduledHabits, scheduleHabit, completeScheduledHabit } = useApp()
+  const { tracks, checkIn, setInvestLevel, pushFire, deposit, habits, scheduledHabits, scheduleHabit, completeScheduledHabit } = useApp()
   const [views, setViews] = useState<Record<TrackId, ViewMode>>({
     english: 'arc',
     professional: 'arc',
     finance: 'capsule',
   })
   const [showTracks, setShowTracks] = useState(false)
+  const [amount, setAmount] = useState('50')
 
   const trackList: TrackId[] = ['english', 'professional', 'finance']
 
@@ -84,6 +85,24 @@ export function GrowthPage({ onBack }: { onBack: () => void }) {
             打卡
           </button>
         </div>
+
+        {id === 'finance' && (
+          <div className="flex items-center gap-2" style={{ borderTop: '1px solid var(--border)', paddingTop: 12 }}>
+            <input className="chip" style={{ width: 90, color: 'var(--text)' }} inputMode="numeric" placeholder="金额" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))} />
+            <button
+              className="chip flex-1"
+              style={{ background: t.color, color: '#1F1F1F', fontWeight: 700 }}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                const from = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+                pushFire({ from, to: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, color: t.color })
+                deposit('finance', Number(amount) || 0, from)
+              }}
+            >
+              存下一笔
+            </button>
+          </div>
+        )}
       </div>
     )
   }

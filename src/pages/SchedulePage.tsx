@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Clock, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock, Minus, Trash2 } from 'lucide-react'
 import type { HabitCard, ScheduleSlot, ScheduledHabit } from '../types'
 import { useApp } from '../store'
 import { PageShell, dayStr } from './shared'
@@ -43,7 +43,7 @@ interface DragState {
 }
 
 export function SchedulePage({ onBack }: { onBack: () => void }) {
-  const { habits, scheduledHabits, scheduleHabit, moveScheduledHabit, updateScheduledTimeTag, removeScheduledHabit, completeScheduledHabit, stepScheduledHabit, undoScheduledHabit } = useApp()
+  const { habits, scheduledHabits, scheduleHabit, moveScheduledHabit, updateScheduledTimeTag, removeScheduledHabit, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit } = useApp()
   const [pickFor, setPickFor] = useState<string | null>(null)
   const [timeFor, setTimeFor] = useState<string | null>(null)
   const [dragPos, setDragPos] = useState<{ x: number; y: number; name: string } | null>(null)
@@ -167,6 +167,11 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                               done={false}
                               onClick={(el) => { const r = el.getBoundingClientRect(); stepScheduledHabit(sch.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 }) }}
                             />
+                            {stepProgress > 0 && (
+                              <button className="chip" style={{ padding: '4px 8px' }} onClick={(e) => { e.stopPropagation(); undoStepScheduledHabit(sch.id) }} aria-label="回退一格">
+                                <Minus size={15} strokeWidth={1.75} />
+                              </button>
+                            )}
                             {stepProgress > 0 && (
                               <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); completeScheduledHabit(sch.id, 'fallback', center(e.currentTarget)) }}>保底</button>
                             )}

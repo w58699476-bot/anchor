@@ -5,7 +5,7 @@ const N = 90
 const W = 320
 const H = 190
 const PAD = 16
-const TIPPING_IDX = 59 // 60% 处为北极星临界点
+const TIPPING_IDX = Math.round(0.6 * (N - 1)) // 60% 处为北极星临界点
 
 function buildPoints() {
   const bottom = H - PAD
@@ -57,7 +57,7 @@ export function HabitArc({
         {pts.map((p, i) => {
           if (i === TIPPING_IDX) return null
           const isLit = i < lit
-          const pastTipping = i > TIPPING_IDX
+          const pastTipping = i >= TIPPING_IDX
           return (
             <circle
               key={i}

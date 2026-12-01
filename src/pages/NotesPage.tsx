@@ -2,33 +2,15 @@ import React, { useState } from 'react'
 import { Sparkles, X } from 'lucide-react'
 import { MOODS } from '../data'
 import { useApp } from '../store'
-import { generateEncouragement } from '../ai'
+import { useEcho } from '../useEcho'
 import { PageShell } from './shared'
 
 export function NotesPage({ onBack }: { onBack: () => void }) {
-  const { memos, diary, addMemo, removeMemo, addDiary, removeDiary, settings, showEncouragement, randomValley } = useApp()
+  const { memos, addMemo, removeMemo, addDiary, removeDiary } = useApp()
+  const { echoLoading, echo } = useEcho()
   const [memo, setMemo] = useState('')
   const [text, setText] = useState('')
   const [mood, setMood] = useState('心流')
-  const [echoLoading, setEchoLoading] = useState(false)
-
-  const echo = async () => {
-    setEchoLoading(true)
-    try {
-      if (settings.deepseekKey) {
-        const t = await generateEncouragement(settings.deepseekKey, `读者写下：「${text || diary[0]?.text || '复利'}」。请用一句文学/哲学典故回应。`)
-        showEncouragement({ text: t, source: '书里的回响', kind: 'echo' })
-      } else {
-        const q = randomValley()
-        showEncouragement({ text: q.text, source: q.source, kind: 'echo' })
-      }
-    } catch {
-      const q = randomValley()
-      showEncouragement({ text: q.text, source: q.source, kind: 'echo' })
-    } finally {
-      setEchoLoading(false)
-    }
-  }
 
   return (
     <PageShell title="速记" onBack={onBack}>
@@ -50,7 +32,7 @@ export function NotesPage({ onBack }: { onBack: () => void }) {
             style={{ padding: 14, width: '100%', resize: 'none', outline: 'none', color: 'var(--text)', background: 'var(--surface)', borderRadius: 16, border: 'none' }}
           />
           <div className="flex justify-end gap-2">
-            <button className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={echo} disabled={echoLoading}>
+            <button className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => echo(text)} disabled={echoLoading}>
               {echoLoading ? '…' : <><Sparkles size={15} strokeWidth={1.75} />听听书里的回响</>}
             </button>
             <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => { if (text.trim()) addDiary(text, mood); setText('') }}>保存随笔</button>

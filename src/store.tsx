@@ -36,6 +36,15 @@ export function uid(): string {
   return Math.random().toString(36).slice(2, 10)
 }
 
+// 短震反馈：任务完成/习惯打卡/愿望兑换时触发（不支持震动的环境静默忽略）
+function haptic(): void {
+  try {
+    navigator.vibrate?.(15)
+  } catch {
+    /* ignore */
+  }
+}
+
 function getFireTarget(kind: 'coins' | 'growth'): { x: number; y: number } {
   const el = typeof document !== 'undefined' ? (document.querySelector(`[data-fire-target="${kind}"]`) as HTMLElement | null) : null
   if (el) {
@@ -118,6 +127,7 @@ interface PersistedState {
   savedQuotes: Quote[]
   seenQuoteIds: string[]
   seenStoryIds: string[]
+  generatedTitles: string[]
   studyApps: DockItem[]
   customSubjects: { id: string; name: string }[]
   focusMinutes: number
@@ -176,6 +186,7 @@ function defaultPersisted(): PersistedState {
     savedQuotes: [QUOTE_LIBRARY[0]],
     seenQuoteIds: [],
     seenStoryIds: [],
+    generatedTitles: [],
     studyApps: JSON.parse(JSON.stringify(DEFAULT_STUDY_APPS)),
     customSubjects: [],
     focusMinutes: 0,
@@ -204,6 +215,7 @@ function load(): PersistedState {
       savedQuotes: parsed.savedQuotes ?? base.savedQuotes,
       seenQuoteIds: parsed.seenQuoteIds ?? base.seenQuoteIds,
       seenStoryIds: parsed.seenStoryIds ?? base.seenStoryIds,
+      generatedTitles: parsed.generatedTitles ?? base.generatedTitles,
       studyApps: parsed.studyApps ?? base.studyApps,
       customSubjects: parsed.customSubjects ?? base.customSubjects,
       focusMinutes: parsed.focusMinutes ?? base.focusMinutes,
@@ -229,6 +241,7 @@ interface AppContextValue {
   savedQuotes: Quote[]
   seenQuoteIds: string[]
   seenStoryIds: string[]
+  generatedTitles: string[]
   studyApps: DockItem[]
   customSubjects: { id: string; name: string }[]
   focusMinutes: number
@@ -270,6 +283,7 @@ interface AppContextValue {
   removeQuote: (i: number) => void
   nextQuote: () => Quote
   nextStory: () => Quote
+  addGeneratedTitle: (title: string) => void
   completeBoredom: (actionId: string, from: { x: number; y: number }) => void
   addWish: (name: string, cost: number) => void
   redeemWish: (id: string) => void
@@ -298,7 +312,9 @@ interface AppContextValue {
   removeScheduledHabit: (scheduleId: string) => void
   completeScheduledHabit: (scheduleId: string, mode: 'normal' | 'fallback', from: { x: number; y: number }) => void
   stepScheduledHabit: (scheduleId: string, from: { x: number; y: number }) => void
+  undoStepScheduledHabit: (scheduleId: string) => void
   undoScheduledHabit: (scheduleId: string) => void
+  rolloverStreaks: () => void
 
   pushFire: (f: Omit<FireEvent, 'id'>) => void
   removeFire: (id: string) => void
@@ -306,7 +322,6 @@ interface AppContextValue {
   clearEncouragement: () => void
   randomQuote: () => Quote
   randomValley: () => Quote
-  fillDemo: () => void
   resetAll: () => void
   exportJSON: () => void
   importJSON: (file: File) => void
@@ -390,6 +405,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }))
     pushFire({ from, to: getFireTarget('coins'), color: '#F9AB00' })
     showEncouragement({ text: `+${t.coins} 金币 · ${t.title}`, source: '任务完成', kind: 'quote', onUndo: () => undoTask(id) })
+    haptic()
   }
 
   const undoTask = (id: string) => {
@@ -568,6 +584,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return pick
   }
 
+  const addGeneratedTitle = (title: string) => {
+    const t = title.trim()
+    if (!t) return
+    setState((s) => {
+      const next = [...s.generatedTitles.filter((x) => x !== t), t]
+      return { ...s, generatedTitles: next.slice(-50) }
+    })
+  }
+
   const completeBoredom = (actionId: string, from: { x: number; y: number }) => {
     const action = BOREDOM_ACTIONS.find((a) => a.id === actionId)
     if (!action) return
@@ -593,12 +618,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!name.trim()) return
     setState((s) => ({ ...s, wishes: [...s.wishes, { id: uid(), name: name.trim(), cost, redeemed: false }] }))
   }
-  const redeemWish = (id: string) =>
-    setState((s) => {
-      const w = s.wishes.find((x) => x.id === id)
-      if (!w || w.redeemed || s.coins < w.cost) return s
-      return { ...s, coins: s.coins - w.cost, wishes: s.wishes.map((x) => (x.id === id ? { ...x, redeemed: true } : x)) }
-    })
+  const redeemWish = (id: string) => {
+    const w = state.wishes.find((x) => x.id === id)
+    if (!w || w.redeemed || state.coins < w.cost) return
+    setState((s) => ({ ...s, coins: s.coins - w.cost, wishes: s.wishes.map((x) => (x.id === id ? { ...x, redeemed: true } : x)) }))
+    haptic()
+  }
 
   const spendCoins = (amount: number): boolean => {
     if (amount <= 0) return false
@@ -802,6 +827,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     pushFire({ from, to: getFireTarget('growth'), color: habit.color })
     const pct = (newValue / Math.max(1, habit.totalTarget)) * 100
     showEncouragement({ text: `+${coins} 金币 · ${habit.name} ${newValue}/${habit.totalTarget} ${habit.unit}（${pct.toFixed(2)}%）`, source: '习惯打卡', kind: 'quote', onUndo: () => undoScheduledHabit(scheduleId) })
+    haptic()
   }
 
   const stepScheduledHabit = (scheduleId: string, from: { x: number; y: number }) => {
@@ -831,9 +857,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }))
     pushFire({ from, to: getFireTarget('growth'), color: habit.color })
     if (done) {
+      haptic()
       showEncouragement({ text: `已完成「${habit.name}」+${habit.normalCoins} 金币`, source: '习惯打卡', kind: 'quote', onUndo: () => undoScheduledHabit(scheduleId) })
     } else {
-      showEncouragement({ text: `「${habit.name}」+${step} ${habit.unit}（${nextStep}/${habit.normalValue}）`, source: '分段打卡', kind: 'quote' })
+      showEncouragement({ text: `「${habit.name}」+${step} ${habit.unit}（${nextStep}/${habit.normalValue}）`, source: '分段打卡', kind: 'quote', onUndo: () => undoStepScheduledHabit(scheduleId) })
     }
   }
 
@@ -865,6 +892,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showEncouragement({ text: `已回退「${habit.name}」打卡，扣除 ${coins} 金币`, source: '习惯回退', kind: 'quote' })
   }
 
+  const undoStepScheduledHabit = (scheduleId: string) => {
+    const today = dayStr(new Date())
+    const sch = state.scheduledHabits.find((x) => x.id === scheduleId)
+    if (!sch || sch.completedDate === today || sch.stepDate !== today) return
+    const habit = state.habits.find((h) => h.id === sch.habitId)
+    if (!habit) return
+    const prev = sch.stepProgress || 0
+    if (prev <= 0) return
+    const step = habit.stepValue || habit.normalValue || 1
+    const actualSub = Math.min(prev, step)
+    const nextStep = prev - actualSub
+    setState((s) => ({
+      ...s,
+      habits: s.habits.map((h) => (h.id === habit.id ? { ...h, currentValue: Math.max(0, h.currentValue - actualSub) } : h)),
+      scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, stepProgress: nextStep, stepDate: nextStep === 0 ? undefined : x.stepDate } : x)),
+    }))
+  }
+
   const pushFire = useCallback((f: Omit<FireEvent, 'id'>) => {
     const id = uid()
     setFires((fs) => [...fs, { ...f, id }])
@@ -880,16 +925,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const randomQuote = useCallback(() => QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)], [])
   const randomValley = useCallback(() => VALLEY_STORIES[Math.floor(Math.random() * VALLEY_STORIES.length)], [])
 
-  const fillDemo = () =>
-    setState((s) => ({
-      ...s,
-      coins: s.coins + 120,
-      tracks: {
-        english: { ...s.tracks.english, progress: 46, stage: 28, checkedDays: 28, streak: 6, daysToTipping: 34, lastStudiedAt: Date.now() - 3600000 },
-        professional: { ...s.tracks.professional, progress: 31, stage: 19, checkedDays: 19, streak: 4, daysToTipping: 51, lastStudiedAt: Date.now() - 3 * 86400000 },
-        finance: { ...s.tracks.finance, progress: 22, stage: 9, checkedDays: 9, streak: 3, daysToTipping: 62 },
-      },
-    }))
+  // 连胜断签：冷启动/切回前台时检查，仅当上次完成日既非今天也非昨天时归零连胜（静默）
+  const rolloverStreaks = useCallback(() => {
+    const today = dayStr(new Date())
+    const y = new Date()
+    y.setDate(y.getDate() - 1)
+    const yesterday = dayStr(y)
+    setState((s) => {
+      let changed = false
+      const habits = s.habits.map((h) => {
+        if (!h.lastCompletedDate || h.streak <= 0) return h
+        if (h.lastCompletedDate !== today && h.lastCompletedDate !== yesterday) {
+          changed = true
+          return { ...h, streak: 0 }
+        }
+        return h
+      })
+      return changed ? { ...s, habits } : s
+    })
+  }, [])
 
   const resetAll = () => {
     localStorage.removeItem(STORAGE_KEY)
@@ -960,6 +1014,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     removeQuote,
     nextQuote,
     nextStory,
+    addGeneratedTitle,
     completeBoredom,
     addMonitoredApp,
     setLimitEnabled,
@@ -983,6 +1038,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     removeScheduledHabit,
     completeScheduledHabit,
     stepScheduledHabit,
+    undoStepScheduledHabit,
     undoScheduledHabit,
     pushFire,
     removeFire,
@@ -990,7 +1046,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearEncouragement,
     randomQuote,
     randomValley,
-    fillDemo,
+    rolloverStreaks,
     resetAll,
     exportJSON,
     importJSON,

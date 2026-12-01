@@ -5,7 +5,7 @@ const N = 90
 const W = 320
 const H = 200
 const PAD = 16
-const TIPPING_IDX = 59 // 第 60 颗星：临界点起飞拐点
+const TIPPING_IDX = Math.round(0.6 * (N - 1)) // 60% 临界点起飞拐点
 
 function buildPoints() {
   const bottom = H - PAD
@@ -60,7 +60,7 @@ export function StarfieldArc({ track }: { track: Track }) {
           if (i === TIPPING_IDX || i === N - 1) return null // drawn separately as markers
           const isLit = i < lit
           const isCurrent = i === current
-          const pastTipping = i > TIPPING_IDX
+          const pastTipping = i >= TIPPING_IDX
           return (
             <circle
               key={i}

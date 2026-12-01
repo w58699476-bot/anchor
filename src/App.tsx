@@ -14,7 +14,8 @@ import { TodosPage } from './pages/TodosPage'
 import { BankPage } from './pages/BankPage'
 import { MenuGrid } from './pages/MenuGrid'
 import { DiaryPage, QuotesPage, MemosPage, BoredomPage, FinancePage } from './pages/ModulePages'
-import { MonitorPage, BlockOverlay, SetupWizard } from './pages/MonitorPage'
+import { MonitorPage, BlockOverlay } from './pages/MonitorPage'
+import { SetupWizard } from './components/SetupWizard'
 import { HabitsPage } from './pages/HabitsPage'
 import { SchedulePage } from './pages/SchedulePage'
 import type { MonitoredApp } from './types'
@@ -62,7 +63,7 @@ class OverlayErrorBoundary extends Component<{ onExit: () => void; children: Rea
 }
 
 export default function App() {
-  const { settings, monitoredApps, blockFlags, coins, spendCoins, extendDailyLimitByPackage, setNativeStatus } = useApp()
+  const { settings, monitoredApps, blockFlags, coins, spendCoins, extendDailyLimitByPackage, rolloverStreaks, setNativeStatus } = useApp()
   const [page, setPage] = useState<PageId>('today')
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -132,6 +133,14 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVis)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coins])
+
+  // 连胜断签：冷启动 + 切回前台时检查并归零断签的连胜
+  useEffect(() => {
+    rolloverStreaks()
+    const onVis = () => { if (document.visibilityState === 'visible') rolloverStreaks() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [rolloverStreaks])
 
   // 首次启动引导：原生环境冷启动即检测权限，未完成则弹出设置向导
   useEffect(() => {

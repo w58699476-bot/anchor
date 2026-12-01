@@ -8,6 +8,7 @@ import {
   Gift,
   GraduationCap,
   ListChecks,
+  Minus,
   Plus,
   Quote,
   Repeat,
@@ -98,7 +99,7 @@ function metaText(t: Task): string {
 }
 
 export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
-  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoScheduledHabit } = useApp()
+  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit } = useApp()
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [focused, setFocused] = useState(false)
@@ -335,6 +336,11 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                                 done={false}
                                 onClick={(el) => { const r = el.getBoundingClientRect(); stepScheduledHabit(sch.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 }) }}
                               />
+                              {(sch.stepProgress || 0) > 0 && (
+                                <button className="chip" style={{ padding: '4px 8px' }} onClick={() => undoStepScheduledHabit(sch.id)} aria-label="回退一格">
+                                  <Minus size={15} strokeWidth={1.75} />
+                                </button>
+                              )}
                               {(sch.stepProgress || 0) > 0 && (
                                 <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => completeHabit(sch.id, 'fallback', e.currentTarget)}>保底</button>
                               )}

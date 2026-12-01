@@ -11,7 +11,6 @@ import {
   Sparkles,
   StickyNote,
   TrendingUp,
-  Wallet,
   X,
   Zap,
 } from 'lucide-react'
@@ -27,7 +26,6 @@ const ITEMS: { name: string; target: string; icon: LucideIcon; bg: string; fg: s
   { name: '备忘录', target: 'memos', icon: StickyNote, bg: '#FEF7E0', fg: '#8D5B00' },
   { name: '无聊急救', target: 'boredom', icon: Zap, bg: '#FBE9E7', fg: '#BF360C' },
   { name: '应用监控', target: 'monitor', icon: ShieldCheck, bg: '#E8F0FE', fg: '#0B57D0' },
-  { name: '理财', target: 'finance', icon: Wallet, bg: '#E0F2FE', fg: '#02638E' },
   { name: '愿望商店', target: 'bank', icon: Gift, bg: '#FCE4EC', fg: '#B0004C' },
   { name: '复利成长', target: 'growth', icon: TrendingUp, bg: '#E0F7FA', fg: '#00838F' },
   { name: '设置', target: 'settings', icon: Settings, bg: '#ECEFF1', fg: '#455A64' },
