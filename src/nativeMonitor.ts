@@ -53,6 +53,7 @@ interface AppMonitorNative {
   consumePendingAdjustments(): Promise<{ adjustments: PendingAdjustment[] }>
   canRequestPackageInstalls(): Promise<{ canRequest: boolean }>
   openInstallUnknownAppsSettings(): Promise<void>
+  vibrate(): Promise<void>
   downloadAndInstallApk(options: { url: string }): Promise<void>
   addListener(eventName: 'apkDownloadProgress', listenerFunc: (data: { percent: number }) => void): Promise<PluginListenerHandle>
   fetchUrl(options: { url: string }): Promise<{ body: string }>
@@ -151,6 +152,19 @@ export async function canRequestPackageInstalls(): Promise<boolean> {
 export async function openInstallUnknownAppsSettings(): Promise<void> {
   if (!isNative()) return
   await AppMonitor.openInstallUnknownAppsSettings()
+}
+
+/** 触发短振（原生走系统 Vibrator，非原生环境兜底 navigator.vibrate） */
+export function vibrate(): void {
+  if (isNative()) {
+    AppMonitor.vibrate().catch(() => { /* ignore */ })
+    return
+  }
+  try {
+    navigator.vibrate?.(35)
+  } catch {
+    /* ignore */
+  }
 }
 
 /** 下载 APK 并唤起系统安装器，实时回传下载百分比 */

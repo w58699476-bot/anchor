@@ -29,6 +29,7 @@ import {
   WISH_PRESETS,
 } from './data'
 import { isTaskDoneToday } from './pages/shared'
+import { vibrate } from './nativeMonitor'
 
 const STORAGE_KEY = 'anchor.state.v1'
 
@@ -36,13 +37,9 @@ export function uid(): string {
   return Math.random().toString(36).slice(2, 10)
 }
 
-// 短震反馈：任务完成/习惯打卡/愿望兑换时触发（不支持震动的环境静默忽略）
+// 短震反馈：任务完成/习惯打卡/愿望兑换时触发（原生走系统 Vibrator，非原生兜底 navigator.vibrate）
 function haptic(): void {
-  try {
-    navigator.vibrate?.(15)
-  } catch {
-    /* ignore */
-  }
+  vibrate()
 }
 
 function getFireTarget(kind: 'coins' | 'growth'): { x: number; y: number } {

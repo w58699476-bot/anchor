@@ -14,6 +14,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.provider.Settings
 import android.util.Base64
 import androidx.core.content.ContextCompat
@@ -180,6 +182,22 @@ class AppMonitorPlugin : Plugin() {
         val ret = JSObject()
         ret.put("adjustments", RulesStore.consumePendingAdjustments(context))
         call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun vibrate(call: PluginCall) {
+        try {
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createOneShot(35L, VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(35L)
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("振动失败", e)
+        }
     }
 
     @PluginMethod
