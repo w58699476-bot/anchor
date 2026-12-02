@@ -53,14 +53,24 @@ export function isTaskDoneToday(t: Task, now: Date): boolean {
   return t.done
 }
 
+// 仅判断「排期归属」：单次任务按 deadline 精确匹配当天；周期任务按 weekdays/parity。
+// 不排除已完成项，也不把逾期单次任务铺满之后每一天（那类逻辑由 isDueToday 叠加）。
+export function isDueOn(t: Task, date: Date): boolean {
+  if (t.type === 'periodic') {
+    if (!t.weekdays.includes(date.getDay())) return false
+    if (t.parity === 'odd') return weekOfYear(date) % 2 === 1
+    if (t.parity === 'even') return weekOfYear(date) % 2 === 0
+    return true
+  }
+  return !!t.deadline && t.deadline === dayStr(date)
+}
+
 export function isDueToday(t: Task, now: Date): boolean {
   if (isTaskDoneToday(t, now)) return false
   if (t.type === 'periodic') {
-    if (!t.weekdays.includes(now.getDay())) return false
-    if (t.parity === 'odd') return weekOfYear(now) % 2 === 1
-    if (t.parity === 'even') return weekOfYear(now) % 2 === 0
-    return true
+    return isDueOn(t, now)
   }
+  // 单次任务：逾期未完成也算进今天（deadline <= 今天）
   if (!t.deadline) return false
   const d = new Date(t.deadline + 'T00:00:00').getTime()
   const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime()

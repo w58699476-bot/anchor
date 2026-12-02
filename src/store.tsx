@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type {
+  DayOverride,
   DiaryEntry,
   DockItem,
   Encouragement,
@@ -65,6 +66,10 @@ function daysFromNow(n: number): string {
   const d = new Date()
   d.setDate(d.getDate() + n)
   return dayStr(d)
+}
+
+function withCheckin(list: string[], today: string): string[] {
+  return list.includes(today) ? list : [...list, today]
 }
 
 // 向下兼容：旧版 weekdays 数组数据没有 dayTimes，迁移时补齐
@@ -133,6 +138,8 @@ interface PersistedState {
   blockFlags: Record<string, boolean>
   habits: HabitCard[]
   scheduledHabits: ScheduledHabit[]
+  dayOverrides: DayOverride[]
+  checkinDates: string[]
 }
 
 function seedTasks(): Task[] {
@@ -192,6 +199,8 @@ function defaultPersisted(): PersistedState {
     blockFlags: {},
     habits: [],
     scheduledHabits: [],
+    dayOverrides: [],
+    checkinDates: [],
   }
 }
 
@@ -221,6 +230,8 @@ function load(): PersistedState {
       blockFlags: parsed.blockFlags ?? base.blockFlags,
       habits: parsed.habits ?? base.habits,
       scheduledHabits: parsed.scheduledHabits ?? base.scheduledHabits,
+      dayOverrides: parsed.dayOverrides ?? base.dayOverrides,
+      checkinDates: parsed.checkinDates ?? base.checkinDates,
     }
   } catch {
     return base
@@ -247,6 +258,8 @@ interface AppContextValue {
   blockFlags: Record<string, boolean>
   habits: HabitCard[]
   scheduledHabits: ScheduledHabit[]
+  dayOverrides: DayOverride[]
+  checkinDates: string[]
   fires: FireEvent[]
   encouragement: Encouragement | null
   nativeStatus: NativeStatus
@@ -303,15 +316,19 @@ interface AppContextValue {
   addHabitWish: (habitId: string, wish: string) => void
   removeHabitWish: (habitId: string, index: number) => void
   removeHabit: (id: string) => void
-  scheduleHabit: (habitId: string, slot: ScheduleSlot, timeTag?: string) => ScheduledHabit | undefined
+  scheduleHabit: (habitId: string, slot: ScheduleSlot, timeTag?: string, weekdays?: number[]) => ScheduledHabit | undefined
   moveScheduledHabit: (scheduleId: string, targetSlot: ScheduleSlot, targetIndex?: number) => void
   updateScheduledTimeTag: (scheduleId: string, timeTag: string) => void
+  updateScheduledWeekdays: (scheduleId: string, weekdays: number[]) => void
   removeScheduledHabit: (scheduleId: string) => void
   completeScheduledHabit: (scheduleId: string, mode: 'normal' | 'fallback', from: { x: number; y: number }) => void
   stepScheduledHabit: (scheduleId: string, from: { x: number; y: number }) => void
   undoStepScheduledHabit: (scheduleId: string) => void
   undoScheduledHabit: (scheduleId: string) => void
   rolloverStreaks: () => void
+
+  addDayOverride: (o: Omit<DayOverride, 'id'>) => void
+  clearDayOverride: (kind: 'task' | 'habit', refId: string, date: string) => void
 
   pushFire: (f: Omit<FireEvent, 'id'>) => void
   removeFire: (id: string) => void
@@ -389,17 +406,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const completeTask = (id: string, from: { x: number; y: number }) => {
     const t = state.tasks.find((x) => x.id === id)
     if (!t || isTaskDoneToday(t, new Date())) return
-    setState((s) => ({
-      ...s,
-      tasks: s.tasks.map((x) =>
-        x.id === id
-          ? x.type === 'periodic'
-            ? { ...x, doneDays: x.doneDays + 1, lastDoneAt: Date.now() }
-            : { ...x, done: true, doneDays: x.doneDays + 1, lastDoneAt: Date.now() }
-          : x,
-      ),
-      coins: s.coins + t.coins,
-    }))
+    setState((s) => {
+      const today = dayStr(new Date())
+      return {
+        ...s,
+        tasks: s.tasks.map((x) =>
+          x.id === id
+            ? x.type === 'periodic'
+              ? { ...x, doneDays: x.doneDays + 1, lastDoneAt: Date.now() }
+              : { ...x, done: true, doneDays: x.doneDays + 1, lastDoneAt: Date.now() }
+            : x,
+        ),
+        coins: s.coins + t.coins,
+        checkinDates: withCheckin(s.checkinDates, today),
+      }
+    })
     pushFire({ from, to: getFireTarget('coins'), color: '#F9AB00' })
     showEncouragement({ text: `+${t.coins} 金币 · ${t.title}`, source: '任务完成', kind: 'quote', onUndo: () => undoTask(id) })
     haptic()
@@ -776,10 +797,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       scheduledHabits: s.scheduledHabits.filter((x) => x.habitId !== id),
     }))
 
-  const scheduleHabit = (habitId: string, slot: ScheduleSlot, timeTag?: string): ScheduledHabit | undefined => {
+  const scheduleHabit = (habitId: string, slot: ScheduleSlot, timeTag?: string, weekdays?: number[]): ScheduledHabit | undefined => {
     const existing = state.scheduledHabits.find((x) => x.habitId === habitId && x.slot === slot)
     if (existing) return existing
-    const sch: ScheduledHabit = { id: uid(), habitId, slot, order: state.scheduledHabits.filter((x) => x.slot === slot).length, timeTag }
+    const sch: ScheduledHabit = { id: uid(), habitId, slot, order: state.scheduledHabits.filter((x) => x.slot === slot).length, timeTag, weekdays }
     setState((s) => ({ ...s, scheduledHabits: [...s.scheduledHabits, sch] }))
     return sch
   }
@@ -802,8 +823,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const updateScheduledTimeTag = (scheduleId: string, timeTag: string) =>
     setState((s) => ({ ...s, scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, timeTag } : x)) }))
 
+  const updateScheduledWeekdays = (scheduleId: string, weekdays: number[]) =>
+    setState((s) => ({ ...s, scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, weekdays } : x)) }))
+
   const removeScheduledHabit = (scheduleId: string) =>
     setState((s) => ({ ...s, scheduledHabits: s.scheduledHabits.filter((x) => x.id !== scheduleId) }))
+
+  const addDayOverride = (o: Omit<DayOverride, 'id'>) =>
+    setState((s) => ({
+      ...s,
+      dayOverrides: [...s.dayOverrides.filter((x) => !(x.kind === o.kind && x.refId === o.refId && x.date === o.date)), { ...o, id: uid() }],
+    }))
+
+  const clearDayOverride = (kind: 'task' | 'habit', refId: string, date: string) =>
+    setState((s) => ({ ...s, dayOverrides: s.dayOverrides.filter((x) => !(x.kind === kind && x.refId === refId && x.date === date)) }))
 
   const completeScheduledHabit = (scheduleId: string, mode: 'normal' | 'fallback', from: { x: number; y: number }) => {
     const today = dayStr(new Date())
@@ -820,6 +853,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       coins: s.coins + coins,
       habits: s.habits.map((h) => (h.id === habit.id ? { ...h, currentValue: newValue, streak, lastCompletedDate: today } : h)),
       scheduledHabits: s.scheduledHabits.map((x) => (x.id === scheduleId ? { ...x, completedDate: today, completedMode: mode } : x)),
+      checkinDates: withCheckin(s.checkinDates, today),
     }))
     pushFire({ from, to: getFireTarget('growth'), color: habit.color })
     const pct = (newValue / Math.max(1, habit.totalTarget)) * 100
@@ -851,6 +885,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? { ...x, stepProgress: nextStep, stepDate: today, completedDate: done ? today : undefined, completedMode: done ? 'normal' : undefined }
           : x,
       ),
+      checkinDates: done ? withCheckin(s.checkinDates, today) : s.checkinDates,
     }))
     pushFire({ from, to: getFireTarget('growth'), color: habit.color })
     if (done) {
@@ -1032,6 +1067,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     scheduleHabit,
     moveScheduledHabit,
     updateScheduledTimeTag,
+    updateScheduledWeekdays,
     removeScheduledHabit,
     completeScheduledHabit,
     stepScheduledHabit,
@@ -1044,6 +1080,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     randomQuote,
     randomValley,
     rolloverStreaks,
+    addDayOverride,
+    clearDayOverride,
     resetAll,
     exportJSON,
     importJSON,

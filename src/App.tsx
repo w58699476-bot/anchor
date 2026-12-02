@@ -18,12 +18,13 @@ import { MonitorPage, BlockOverlay } from './pages/MonitorPage'
 import { SetupWizard } from './components/SetupWizard'
 import { HabitsPage } from './pages/HabitsPage'
 import { SchedulePage } from './pages/SchedulePage'
+import { CalendarPage } from './pages/CalendarPage'
 import type { MonitoredApp } from './types'
 import { FireLayer } from './views/FireLayer'
 import { EncouragementBar } from './views/EncouragementBar'
 
 type PageId = 'today' | 'note' | 'growth' | 'settings'
-type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank' | 'monitor' | 'habits' | 'schedule'
+type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank' | 'monitor' | 'habits' | 'schedule' | 'calendar'
 
 const TABS: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'today', label: '今日', icon: CalendarDays },
@@ -192,7 +193,7 @@ export default function App() {
 
   const navigate = (target: string) => {
     setMenuOpen(false)
-    if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank' || target === 'monitor' || target === 'habits' || target === 'schedule') {
+    if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank' || target === 'monitor' || target === 'habits' || target === 'schedule' || target === 'calendar') {
       setOverlay(target)
     } else if (target === 'growth' || target === 'settings' || target === 'note') {
       setOverlay(null)
@@ -273,6 +274,7 @@ export default function App() {
             {overlay === 'monitor' && <MonitorPage onBack={() => setOverlay(null)} onShowBlock={(app) => setBlockedApp(app)} />}
             {overlay === 'habits' && <HabitsPage onBack={() => setOverlay(null)} />}
             {overlay === 'schedule' && <SchedulePage onBack={() => setOverlay(null)} />}
+            {overlay === 'calendar' && <CalendarPage onBack={() => setOverlay(null)} />}
           </div>
         </OverlayErrorBoundary>
       )}

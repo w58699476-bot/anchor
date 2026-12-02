@@ -172,8 +172,18 @@ export interface ScheduledHabit {
   slot: ScheduleSlot
   order: number
   timeTag?: string
+  weekdays?: number[] // 0=周日..6=周六；缺省或空 = 每天
   completedDate?: string
   completedMode?: 'normal' | 'fallback'
   stepProgress?: number
   stepDate?: string
+}
+
+export interface DayOverride {
+  id: string
+  date: string // 'YYYY-MM-DD'（原日期）
+  kind: 'task' | 'habit'
+  refId: string // 任务 id 或 ScheduledHabit id
+  action: 'skip' | 'move'
+  toDate?: string // 'YYYY-MM-DD'（move 时目标日期）
 }

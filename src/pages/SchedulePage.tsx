@@ -10,6 +10,13 @@ const SLOTS: { slot: ScheduleSlot; label: string }[] = [
   { slot: 'evening', label: '晚上' },
 ]
 
+const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六']
+
+function weekdayLabel(weekdays?: number[]): string {
+  if (!weekdays || weekdays.length === 0) return '每天'
+  return '周' + [...weekdays].sort((a, b) => a - b).map((w) => WEEKDAY_NAMES[w]).join('/')
+}
+
 function center(el: HTMLElement) {
   const r = el.getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
@@ -43,9 +50,10 @@ interface DragState {
 }
 
 export function SchedulePage({ onBack }: { onBack: () => void }) {
-  const { habits, scheduledHabits, scheduleHabit, moveScheduledHabit, updateScheduledTimeTag, removeScheduledHabit, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit } = useApp()
+  const { habits, scheduledHabits, scheduleHabit, moveScheduledHabit, updateScheduledTimeTag, updateScheduledWeekdays, removeScheduledHabit, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit } = useApp()
   const [pickFor, setPickFor] = useState<string | null>(null)
   const [timeFor, setTimeFor] = useState<string | null>(null)
+  const [weekdaysFor, setWeekdaysFor] = useState<string | null>(null)
   const [dragPos, setDragPos] = useState<{ x: number; y: number; name: string } | null>(null)
   const [dropSlot, setDropSlot] = useState<ScheduleSlot | null>(null)
   const dragRef = useRef<DragState | null>(null)
@@ -139,6 +147,7 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                 items.map((sch, i) => {
                   const h = habitById(sch.habitId)
                   if (!h) return null
+                  if (sch.weekdays && sch.weekdays.length > 0 && !sch.weekdays.includes(new Date().getDay())) return null
                   const done = sch.completedDate === today
                   const stepProgress = sch.stepProgress || 0
                   return (
@@ -179,6 +188,7 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                         )}
 
                         <button onClick={(e) => { e.stopPropagation(); setTimeFor(timeFor === sch.id ? null : sch.id) }} style={{ color: 'var(--text3)' }}><Clock size={16} strokeWidth={1.75} /></button>
+                        <button className="chip" style={{ padding: '4px 8px', fontSize: 12 }} onClick={(e) => { e.stopPropagation(); setWeekdaysFor(weekdaysFor === sch.id ? null : sch.id) }}>{weekdayLabel(sch.weekdays)}</button>
                         <button disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i - 1) }} style={{ color: i === 0 ? 'var(--border)' : 'var(--text3)' }}><ArrowUp size={16} strokeWidth={1.75} /></button>
                         <button disabled={i === items.length - 1} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i + 1) }} style={{ color: i === items.length - 1 ? 'var(--border)' : 'var(--text3)' }}><ArrowDown size={16} strokeWidth={1.75} /></button>
                         <button onClick={(e) => { e.stopPropagation(); removeScheduledHabit(sch.id) }} style={{ color: 'var(--text3)' }}><Trash2 size={15} strokeWidth={1.75} /></button>
@@ -193,6 +203,21 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                           style={{ color: 'var(--text)', alignSelf: 'flex-start' }}
                           autoFocus
                         />
+                      )}
+                      {weekdaysFor === sch.id && (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button className="chip" style={{ fontSize: 12 }} onClick={() => { updateScheduledWeekdays(sch.id, []); setWeekdaysFor(null) }}>每天</button>
+                          {WEEKDAY_NAMES.map((n, d) => {
+                            const on = (sch.weekdays || []).includes(d)
+                            return (
+                              <button key={d} className="chip" style={{ fontSize: 12, background: on ? 'var(--primary)' : undefined, color: on ? 'var(--primary-ink)' : undefined }} onClick={() => {
+                                const cur = sch.weekdays || []
+                                const next = cur.includes(d) ? cur.filter((w) => w !== d) : [...cur, d]
+                                updateScheduledWeekdays(sch.id, next.sort((a, b) => a - b))
+                              }}>周{n}</button>
+                            )
+                          })}
+                        </div>
                       )}
                     </div>
                   )

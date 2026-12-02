@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   CalendarClock,
+  CalendarDays,
   Check,
   Coins,
   Gift,
@@ -248,8 +249,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     const unit = habitDraft.unit!
     const normalValue = habitDraft.normalValue!
     const fallbackValue = habitDraft.fallbackValue!
-    const weekdayStr = weekdayPhrase(habitDraft.weekdays)
-    const normalAction = `${weekdayStr} ${habitDraft.name.trim()} ${normalValue} ${unit}`
+    const normalAction = `${habitDraft.name.trim()} ${normalValue} ${unit}`
     const fallbackAction = habitDraft.fallbackAction || `保底 ${fallbackValue} ${unit}`
     const habit = addHabit({
       name: habitDraft.name.trim(),
@@ -268,9 +268,8 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
       color: PALETTE[habits.length % PALETTE.length],
     })
     const slot = habitDraft.slot ?? (habitDraft.time ? slotForTime(habitDraft.time) : null)
-    const today = new Date().getDay()
-    if (slot && (!habitDraft.weekdays || habitDraft.weekdays.includes(today))) {
-      scheduleHabit(habit.id, slot, habitDraft.time || undefined)
+    if (slot) {
+      scheduleHabit(habit.id, slot, habitDraft.time || undefined, habitDraft.weekdays)
     }
     setCommand(null)
     setHabitDraft(null)
@@ -353,6 +352,22 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
           {EXAMPLE_HINTS.map((h) => (
             <button key={h} className="chip" style={{ fontSize: 'var(--fs-label)' }} onClick={() => { setInput(h); runCommand(h) }}>{h}</button>
           ))}
+        </div>
+
+        {/* 日历入口 */}
+        <div
+          onClick={() => onNavigate('calendar')}
+          role="button"
+          style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, padding: 14, background: 'var(--surface-high)', border: '1px solid var(--border)', borderRadius: 20, cursor: 'pointer' }}
+        >
+          <span style={{ width: 44, height: 44, borderRadius: 14, background: '#E8F0FE', color: '#0B57D0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <CalendarDays size={22} strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <span className="t-body" style={{ color: 'var(--text)', fontWeight: 600 }}>日历</span>
+            <p className="t-small" style={{ color: 'var(--text3)' }}>月 / 周 / 日排期与完成热力图</p>
+          </div>
+          <ArrowRight size={18} strokeWidth={1.75} style={{ color: 'var(--text3)' }} />
         </div>
 
         {editing && <div style={{ marginTop: 12 }}><TaskEditor initialType={editing} initialDraft={editingDraft ?? undefined} onAdd={addFromEditor} onCancel={() => { setEditing(null); setEditingDraft(null) }} /></div>}
@@ -553,6 +568,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                     {items.map((sch) => {
                       const h = habits.find((x) => x.id === sch.habitId)
                       if (!h) return null
+                      if (sch.weekdays && sch.weekdays.length > 0 && !sch.weekdays.includes(new Date().getDay())) return null
                       const done = sch.completedDate === dayStr(new Date())
                       return (
                         <div key={sch.id} className="task-card" style={{ opacity: done ? 0.6 : 1 }}>
