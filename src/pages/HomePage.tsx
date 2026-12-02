@@ -354,22 +354,6 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
           ))}
         </div>
 
-        {/* 日历入口 */}
-        <div
-          onClick={() => onNavigate('calendar')}
-          role="button"
-          style={{ marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, padding: 14, background: 'var(--surface-high)', border: '1px solid var(--border)', borderRadius: 20, cursor: 'pointer' }}
-        >
-          <span style={{ width: 44, height: 44, borderRadius: 14, background: '#E8F0FE', color: '#0B57D0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <CalendarDays size={22} strokeWidth={1.75} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <span className="t-body" style={{ color: 'var(--text)', fontWeight: 600 }}>日历</span>
-            <p className="t-small" style={{ color: 'var(--text3)' }}>月 / 周 / 日排期与完成热力图</p>
-          </div>
-          <ArrowRight size={18} strokeWidth={1.75} style={{ color: 'var(--text3)' }} />
-        </div>
-
         {editing && <div style={{ marginTop: 12 }}><TaskEditor initialType={editing} initialDraft={editingDraft ?? undefined} onAdd={addFromEditor} onCancel={() => { setEditing(null); setEditingDraft(null) }} /></div>}
 
         {/* AI 结果面板 */}
@@ -525,29 +509,36 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
           </div>
         )}
 
-        {/* quick capsules */}
+        {/* 三个区域入口（日程 / 学习区 / 习惯培养） */}
         <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
           <button
-            onClick={() => onNavigate('bank')}
-            data-fire-target="coins"
+            onClick={() => onNavigate('calendar')}
             style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
           >
-            <Coins size={18} strokeWidth={1.75} />
-            <span className="tabular" style={{ fontWeight: 600 }}>{animatedCoins}</span>
+            <CalendarDays size={18} strokeWidth={1.75} />
+            <span>日程</span>
           </button>
-          {settings.quickCapsules.map((c) => {
-            const Icon = TARGET_ICONS[c.target] ?? Plus
-            return (
-              <button
-                key={c.id}
-                onClick={() => onNavigate(c.target)}
-                style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
-              >
-                <Icon size={18} strokeWidth={1.75} />
-                <span>{c.name}</span>
-              </button>
-            )
-          })}
+          <button
+            onClick={() => onNavigate('study')}
+            style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
+          >
+            <GraduationCap size={18} strokeWidth={1.75} />
+            <span>学习区</span>
+          </button>
+          <button
+            onClick={() => onNavigate('habits')}
+            data-fire-target="coins"
+            style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
+          >
+            <Sparkles size={18} strokeWidth={1.75} />
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.15 }}>
+              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 500 }}>习惯培养</span>
+              <span className="tabular" style={{ fontSize: 'var(--fs-label)', color: 'var(--text3)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                <Coins size={11} strokeWidth={1.75} />
+                {animatedCoins}
+              </span>
+            </div>
+          </button>
         </div>
 
         {/* 今日习惯日程 */}
