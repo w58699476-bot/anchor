@@ -334,7 +334,16 @@ export async function generateCustomInspiration(
 
 /* ---------------- AI 指挥口：意图识别与预览草拟 ---------------- */
 
-export type CommandIntent = 'task' | 'habit' | 'schedule' | 'navigate' | 'guide'
+export type CommandIntent = 'task' | 'habit' | 'schedule' | 'navigate' | 'guard'
+
+export type HabitQuestionField = 'slot' | 'time' | 'unit' | 'normalValue' | 'fallbackValue'
+
+export interface HabitQuestion {
+  field: HabitQuestionField
+  label: string
+  hint: string
+  options?: { label: string; value: string | number }[]
+}
 
 export interface HabitCommandDraft {
   name: string
@@ -348,6 +357,7 @@ export interface HabitCommandDraft {
   normalCoins?: number
   fallbackCoins?: number
   wishes: string[]
+  questions: HabitQuestion[]
 }
 
 export type CommandResult =
@@ -355,7 +365,7 @@ export type CommandResult =
   | { intent: 'schedule'; tasks: ParsedTask[] }
   | { intent: 'habit'; draft: HabitCommandDraft }
   | { intent: 'navigate'; target: string }
-  | { intent: 'guide'; message: string; target: string }
+  | { intent: 'guard'; message: string; target: string }
   | { intent: 'unknown'; message: string }
 
 const UNIT_ALIASES: Record<string, string> = {
@@ -388,7 +398,7 @@ function localClassify(text: string): CommandIntent {
   // 找功能：打开/进入/前往 + 已知功能
   if (/^(打开|进入|前往|去)/.test(t) && matchNavigate(t)) return 'navigate'
   // 防沉迷改动 → 只能指引，不能直接改
-  if (/改成|改为|限制|限额|屏蔽|拦截|删除|冷静|每天\s*\d+\s*(分钟|小时)/.test(t)) return 'guide'
+  if (/改成|改为|限制|限额|屏蔽|拦截|删除|冷静|每天\s*\d+\s*(分钟|小时)/.test(t)) return 'guard'
   // 建习惯
   if (/习惯|养成|培养|戒|健身|早睡|冥想|坚持/.test(t)) return 'habit'
   // 每日重复的提醒 → 习惯
@@ -423,7 +433,44 @@ function localHabitDraft(text: string): HabitCommandDraft {
     .replace(/晚上|早上|早晨|上午|下午|睡前/g, '')
     .trim()
   if (!name) name = t
-  return { name, time, slot, unit, normalValue, wishes: [] }
+  return { name, time, slot, unit, normalValue, wishes: [], questions: [] }
+}
+
+function buildQuestions(d: HabitCommandDraft): HabitQuestion[] {
+  const qs: HabitQuestion[] = []
+  if (!d.slot && !d.time) {
+    qs.push({
+      field: 'slot',
+      label: '几点提醒你？',
+      hint: '例如：每天晚上 8 点',
+      options: [{ label: '早晨', value: 'morning' }, { label: '下午', value: 'afternoon' }, { label: '晚上', value: 'evening' }],
+    })
+  }
+  if (!d.unit) {
+    qs.push({
+      field: 'unit',
+      label: '计量单位是什么？',
+      hint: '例如：词 / 页 / 分钟',
+      options: [{ label: '词', value: '词' }, { label: '页', value: '页' }, { label: '分钟', value: '分钟' }, { label: '次', value: '次' }],
+    })
+  }
+  if (!d.normalValue || d.normalValue <= 0) {
+    qs.push({
+      field: 'normalValue',
+      label: '每次做多少？',
+      hint: '例如：30 个单词',
+      options: [{ label: '30', value: 30 }, { label: '20', value: 20 }, { label: '10', value: 10 }, { label: '1', value: 1 }],
+    })
+  }
+  if (!d.fallbackValue || d.fallbackValue <= 0) {
+    qs.push({
+      field: 'fallbackValue',
+      label: '保底水准做多少？',
+      hint: '例如：实在没空时背 5 个也算',
+      options: [{ label: '1', value: 1 }, { label: '5', value: 5 }, { label: '10', value: 10 }],
+    })
+  }
+  return qs
 }
 
 async function deepseekHabitDraft(key: string, text: string): Promise<HabitCommandDraft> {
@@ -459,6 +506,7 @@ async function deepseekHabitDraft(key: string, text: string): Promise<HabitComma
     normalValue: Number(obj.normalValue) > 0 ? Number(obj.normalValue) : undefined,
     fallbackValue: Number(obj.fallbackValue) > 0 ? Number(obj.fallbackValue) : undefined,
     wishes: Array.isArray(obj.wishes) ? obj.wishes.map(String) : [],
+    questions: [],
   }
 }
 
@@ -476,11 +524,12 @@ export async function parseCommand(key: string, text: string, forceIntent?: 'tas
       const target = matchNavigate(t)
       return target ? { intent: 'navigate', target } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
     }
-    case 'guide':
-      return { intent: 'guide', message: '限额、拦截与冷静期属于应用监控的防沉迷设置，我不能直接帮你改，但可以带你过去。', target: 'monitor' }
+    case 'guard':
+      return { intent: 'guard', message: '限额、拦截与冷静期属于应用监控的防沉迷设置，我不能直接帮你改，但可以带你过去。', target: 'monitor' }
     case 'habit': {
       const draft = key ? await deepseekHabitDraft(key, t).catch(() => null) : null
-      return { intent: 'habit', draft: draft ?? localHabitDraft(t) }
+      const d = draft ?? localHabitDraft(t)
+      return { intent: 'habit', draft: { ...d, questions: buildQuestions(d) } }
     }
     case 'schedule': {
       const tasks = await parseOrSplitTasks(key, t)

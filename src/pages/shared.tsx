@@ -112,9 +112,9 @@ const EMPTY_DRAFT: TaskDraft = {
   coins: 10,
 }
 
-export function TaskEditor({ onAdd, onCancel, initialType }: { onAdd: (d: TaskDraft) => void; onCancel: () => void; initialType?: 'single' | 'periodic' }) {
-  const [d, setD] = useState<TaskDraft>({ ...EMPTY_DRAFT, type: initialType ?? EMPTY_DRAFT.type })
-  const [coins, setCoins] = useState('10')
+export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onAdd: (d: TaskDraft) => void; onCancel: () => void; initialType?: 'single' | 'periodic'; initialDraft?: Partial<TaskDraft> }) {
+  const [d, setD] = useState<TaskDraft>({ ...EMPTY_DRAFT, ...(initialDraft ?? {}), type: initialType ?? initialDraft?.type ?? EMPTY_DRAFT.type })
+  const [coins, setCoins] = useState(initialDraft?.coins != null ? String(initialDraft.coins) : '10')
 
   const toggleWeekday = (w: number) =>
     setD((prev) => {

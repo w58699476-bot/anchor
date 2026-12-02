@@ -25,8 +25,8 @@ import { QUADRANTS } from '../data'
 import { useApp } from '../store'
 import { Brand } from '../icons'
 import { TaskEditor, TaskDraft, deadlineLabel, effectiveTime, isDueToday, sortTasks, WEEKDAYS, dayStr } from './shared'
-import { parseCommand } from '../ai'
-import type { CommandResult, HabitCommandDraft, ParsedTask } from '../ai'
+import { estimateHabitGoal, parseCommand } from '../ai'
+import type { CommandResult, HabitCommandDraft, HabitQuestionField, ParsedTask } from '../ai'
 
 const TARGET_ICONS: Record<string, LucideIcon> = {
   study: GraduationCap,
@@ -49,11 +49,7 @@ const NAV_LABELS: Record<string, string> = {
   diary: '打开日记随笔', memos: '打开备忘录', boredom: '打开无聊急救', settings: '打开设置',
 }
 
-const SLOT_OPTIONS: { slot: ScheduleSlot; label: string }[] = [
-  { slot: 'morning', label: '早晨' },
-  { slot: 'afternoon', label: '下午' },
-  { slot: 'evening', label: '晚上' },
-]
+const SLOT_LABEL: Record<ScheduleSlot, string> = { morning: '早晨', afternoon: '下午', evening: '晚上' }
 
 const EXAMPLE_HINTS = [
   '每天晚上 8 点提醒我背 30 个单词',
@@ -141,9 +137,8 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
   const [aiLoading, setAiLoading] = useState(false)
   const [command, setCommand] = useState<CommandResult | null>(null)
   const [habitDraft, setHabitDraft] = useState<HabitCommandDraft | null>(null)
-  const [habitSlot, setHabitSlot] = useState<ScheduleSlot | null>(null)
-  const [habitTime, setHabitTime] = useState('')
   const [habitDetail, setHabitDetail] = useState(false)
+  const [editingDraft, setEditingDraft] = useState<Partial<TaskDraft> | null>(null)
   const animatedCoins = useAnimatedNumber(coins)
 
   const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
@@ -159,8 +154,6 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
       setCommand(r)
       if (r.intent === 'habit') {
         setHabitDraft({ ...r.draft })
-        setHabitSlot(r.draft.slot ?? (r.draft.time ? slotForTime(r.draft.time) : null))
-        setHabitTime(r.draft.time ?? '')
         setHabitDetail(false)
       }
     } catch {
@@ -173,6 +166,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
   const addFromEditor = (d: TaskDraft) => {
     addTask(d)
     setEditing(null)
+    setEditingDraft(null)
   }
 
   const confirmTasks = (list: ParsedTask[]) => {
@@ -181,29 +175,39 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     setInput('')
   }
 
-  const createHabit = () => {
+  const createHabit = async () => {
     if (!habitDraft || !habitDraft.name.trim()) return
     const unit = habitDraft.unit || '次'
     const normalValue = Math.max(1, habitDraft.normalValue || 1)
     const fallbackValue = Math.max(1, habitDraft.fallbackValue || 1)
+    const normalAction = `每天 ${normalValue} ${unit}`
+    const fallbackAction = habitDraft.fallbackAction || `保底 ${fallbackValue} ${unit}`
+    // 先测算补齐科学总量与双档金币（addHabit 本身不做测算）
+    const est = await estimateHabitGoal(settings.deepseekKey, {
+      name: habitDraft.name.trim(),
+      wishes: habitDraft.wishes || [],
+      normalAction,
+      fallbackAction,
+      kind: 'quantifiable',
+    }).catch(() => null)
     const habit = addHabit({
       name: habitDraft.name.trim(),
       wishes: habitDraft.wishes || [],
       kind: 'quantifiable',
-      normalAction: `每天 ${normalValue} ${unit}`,
-      fallbackAction: habitDraft.fallbackAction || `保底 ${fallbackValue} ${unit}`,
-      unit,
-      totalTarget: habitDraft.totalTarget || UNIT_TOTAL[unit] || 60,
+      normalAction,
+      fallbackAction,
+      unit: est?.unit || unit,
+      totalTarget: est?.totalTarget || habitDraft.totalTarget || UNIT_TOTAL[unit] || 60,
       normalValue,
       stepValue: Math.max(1, Math.min(normalValue, Math.round(normalValue / 3))),
       anyAmountCounts: true,
       fallbackValue,
-      normalCoins: habitDraft.normalCoins ?? 15,
-      fallbackCoins: habitDraft.fallbackCoins ?? 3,
+      normalCoins: est?.normalCoins ?? habitDraft.normalCoins ?? 15,
+      fallbackCoins: est?.fallbackCoins ?? habitDraft.fallbackCoins ?? 3,
       color: PALETTE[habits.length % PALETTE.length],
     })
-    const slot = habitSlot ?? (habitTime ? slotForTime(habitTime) : null)
-    if (slot) scheduleHabit(habit.id, slot, habitTime || undefined)
+    const slot = habitDraft.slot ?? (habitDraft.time ? slotForTime(habitDraft.time) : null)
+    if (slot) scheduleHabit(habit.id, slot, habitDraft.time || undefined)
     setCommand(null)
     setHabitDraft(null)
     setInput('')
@@ -214,7 +218,20 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     completeScheduledHabit(scheduleId, mode, { x: r.left + r.width / 2, y: r.top + r.height / 2 })
   }
 
-  const canCreateHabit = !!habitDraft && !!habitDraft.name.trim() && !!habitDraft.normalValue && habitDraft.normalValue > 0 && !!habitDraft.fallbackValue && habitDraft.fallbackValue > 0
+  const answerQuestion = (field: HabitQuestionField, value: string | number) => {
+    setHabitDraft((d) => {
+      if (!d) return d
+      const next = { ...d, questions: d.questions.filter((q) => q.field !== field) }
+      if (field === 'slot') next.slot = value as ScheduleSlot
+      else if (field === 'time') next.time = String(value)
+      else if (field === 'unit') next.unit = String(value)
+      else if (field === 'normalValue') next.normalValue = Number(value)
+      else if (field === 'fallbackValue') next.fallbackValue = Number(value)
+      return next
+    })
+  }
+
+  const canCreateHabit = !!habitDraft && !!habitDraft.name.trim() && !!habitDraft.unit && !!habitDraft.normalValue && habitDraft.normalValue > 0 && !!habitDraft.fallbackValue && habitDraft.fallbackValue > 0
 
   return (
     <div className="page">
@@ -262,7 +279,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
           ))}
         </div>
 
-        {editing && <div style={{ marginTop: 12 }}><TaskEditor initialType={editing} onAdd={addFromEditor} onCancel={() => setEditing(null)} /></div>}
+        {editing && <div style={{ marginTop: 12 }}><TaskEditor initialType={editing} initialDraft={editingDraft ?? undefined} onAdd={addFromEditor} onCancel={() => { setEditing(null); setEditingDraft(null) }} /></div>}
 
         {/* AI 结果面板 */}
         {(aiLoading || command) && (
@@ -284,7 +301,10 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                 </div>
 
                 {command.intent === 'unknown' && (
-                  <p className="t-label" style={{ color: 'var(--text2)' }}>{command.message}</p>
+                  <>
+                    <p className="t-label" style={{ color: 'var(--text2)' }}>{command.message}</p>
+                    <button className="chip self-start" onClick={() => { setEditingDraft({ title: input.trim() }); setEditing('single') }}>手动创建任务</button>
+                  </>
                 )}
 
                 {command.intent === 'navigate' && (
@@ -293,7 +313,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                   </button>
                 )}
 
-                {command.intent === 'guide' && (
+                {command.intent === 'guard' && (
                   <>
                     <p className="t-label" style={{ color: 'var(--text2)' }}>{command.message}</p>
                     <button className="chip self-start" style={{ background: 'var(--primary)', color: 'var(--primary-ink)', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => { onNavigate(command.target); setCommand(null); setInput('') }}>
@@ -331,29 +351,29 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
 
                     <input className="capsule-input" value={habitDraft.name} placeholder="习惯名，如：背单词" onChange={(e) => setHabitDraft((d) => d && { ...d, name: e.target.value })} />
 
-                    <div className="flex flex-col gap-1">
-                      <span className="t-label" style={{ color: 'var(--text3)' }}>几点提醒你？</span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {SLOT_OPTIONS.map((s) => (
-                          <button key={s.slot} className="chip" style={habitSlot === s.slot ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined} onClick={() => setHabitSlot(s.slot)}>{s.label}</button>
-                        ))}
-                        <input type="time" className="chip" value={habitTime} onChange={(e) => setHabitTime(e.target.value)} style={{ color: 'var(--text)' }} />
+                    {/* 已确认字段摘要 */}
+                    {(habitDraft.slot || habitDraft.time || habitDraft.unit || (habitDraft.normalValue || 0) > 0 || (habitDraft.fallbackValue || 0) > 0) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {habitDraft.slot && <span className="chip">{SLOT_LABEL[habitDraft.slot]}</span>}
+                        {habitDraft.time && <span className="chip">提醒 {habitDraft.time}</span>}
+                        {habitDraft.unit && <span className="chip">单位：{habitDraft.unit}</span>}
+                        {(habitDraft.normalValue || 0) > 0 && <span className="chip">每次 +{habitDraft.normalValue} {habitDraft.unit || ''}</span>}
+                        {(habitDraft.fallbackValue || 0) > 0 && <span className="chip">保底 +{habitDraft.fallbackValue}</span>}
                       </div>
-                    </div>
+                    )}
 
-                    <div className="flex items-center gap-2">
-                      <span className="t-label" style={{ color: 'var(--text3)' }}>每次做多少？</span>
-                      <input className="chip" style={{ width: 64, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.normalValue ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, normalValue: Number(e.target.value.replace(/\D/g, '')) })} placeholder="数量" />
-                      <input className="chip" style={{ width: 64, color: 'var(--text)' }} value={habitDraft.unit ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, unit: e.target.value })} placeholder="单位" />
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="t-label" style={{ color: 'var(--text3)' }}>保底水准做多少？</span>
-                      <input className="chip" style={{ width: 64, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.fallbackValue ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, fallbackValue: Number(e.target.value.replace(/\D/g, '')) })} placeholder="保底" />
-                      <span className="t-small" style={{ color: 'var(--text3)' }}>例如：1 个 / 5 分钟</span>
-                    </div>
-
-                    <p className="t-small" style={{ color: 'var(--text3)' }}>提示：可以说「每天晚上 8 点，背 30 个单词，实在没空时背 5 个也算」</p>
+                    {/* 待确认问题（点选项即回填） */}
+                    {habitDraft.questions.map((q) => (
+                      <div key={q.field} className="flex flex-col gap-1">
+                        <span className="t-label" style={{ color: 'var(--text)' }}>{q.label}</span>
+                        <span className="t-small" style={{ color: 'var(--text3)' }}>{q.hint}</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(q.options || []).map((o) => (
+                            <button key={String(o.value)} className="chip" onClick={() => answerQuestion(q.field, o.value)}>{o.label}</button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
 
                     <div className="flex gap-2">
                       <span className="t-small" style={{ background: '#E8F0FE', color: '#0B57D0', borderRadius: 9999, padding: '2px 10px' }}>正常 +{habitDraft.normalCoins ?? 15} 金币</span>
@@ -362,10 +382,11 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
 
                     {habitDetail && (
                       <div className="flex flex-col gap-2">
+                        <input type="time" className="chip" value={habitDraft.time ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, time: e.target.value, questions: d.questions.filter((q) => q.field !== 'slot') })} style={{ color: 'var(--text)', alignSelf: 'flex-start' }} />
                         <input className="chip" placeholder="明确愿望（可选，多个用顿号分隔）" value={(habitDraft.wishes || []).join('、')} onChange={(e) => setHabitDraft((d) => d && { ...d, wishes: e.target.value ? e.target.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) : [] })} style={{ color: 'var(--text)' }} />
                         <label className="flex items-center gap-2">
                           <span className="t-label" style={{ color: 'var(--text3)' }}>目标总量</span>
-                          <input className="chip" style={{ width: 80, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.totalTarget ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, totalTarget: Number(e.target.value.replace(/\D/g, '')) })} placeholder="自动" />
+                          <input className="chip" style={{ width: 80, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.totalTarget ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, totalTarget: Number(e.target.value.replace(/\D/g, '')) })} placeholder="自动测算" />
                         </label>
                       </div>
                     )}
