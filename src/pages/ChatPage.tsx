@@ -12,7 +12,7 @@ const SLOT_LABEL: Record<ScheduleSlot, string> = { morning: '早晨', afternoon:
 const PALETTE = ['#0B57D0', '#146C2E', '#B3261E', '#9A6700', '#02638E', '#6E41E2', '#00838F']
 const NAV_LABELS: Record<string, string> = {
   monitor: '打开应用监控', study: '打开学习区', growth: '打开复利成长', bank: '打开愿望商店',
-  habits: '打开习惯培养', schedule: '打开习惯日程', todos: '打开每日必办', quotes: '打开金句与故事',
+  habits: '打开习惯培养', schedule: '打开习惯日程', todos: '打开任务清单', quotes: '打开金句与故事',
   diary: '打开日记随笔', memos: '打开备忘录', boredom: '打开无聊急救', settings: '打开设置',
 }
 

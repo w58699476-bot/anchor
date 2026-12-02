@@ -406,7 +406,7 @@ const NAV_TARGETS: { keys: string[]; target: string }[] = [
   { keys: ['愿望商店', '商店', '银行'], target: 'bank' },
   { keys: ['习惯培养', '培养习惯'], target: 'habits' },
   { keys: ['习惯日程', '日程', '排期'], target: 'schedule' },
-  { keys: ['每日必办', '必办', '待办'], target: 'todos' },
+  { keys: ['任务清单', '必办', '待办'], target: 'todos' },
   { keys: ['金句', '故事'], target: 'quotes' },
   { keys: ['日记', '随笔'], target: 'diary' },
   { keys: ['备忘录', '速记'], target: 'memos' },

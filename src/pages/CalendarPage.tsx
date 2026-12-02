@@ -244,7 +244,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
         <button className="back-btn" onClick={onBack} aria-label="返回"><ArrowLeft size={20} strokeWidth={1.75} /></button>
         <span className="page-title">日历</span>
         <div className="flex items-center rounded-xl p-0.5" style={{ background: 'var(--surface)' }}>
-          {([['month', '月'], ['week', '周'], ['year', '年']] as const).map(([v, label]) => (
+          {([['week', '周'], ['month', '月'], ['year', '年']] as const).map(([v, label]) => (
             <button key={v} onClick={() => setView(v)} style={{ height: 32, padding: '0 12px', borderRadius: 10, background: view === v ? 'var(--canvas)' : 'transparent', color: view === v ? 'var(--text)' : 'var(--text3)', fontWeight: view === v ? 600 : 400, fontSize: 'var(--fs-label)' }}>
               {label}
             </button>

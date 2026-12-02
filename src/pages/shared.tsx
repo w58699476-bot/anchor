@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import type { Quadrant, Task, WeekParity } from '../types'
-import { ArrowLeft, Coins } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { QUADRANTS, QUADRANT_ORDER } from '../data'
 
 export function PageShell({
@@ -124,13 +124,12 @@ const EMPTY_DRAFT: TaskDraft = {
 
 export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onAdd: (d: TaskDraft) => void; onCancel: () => void; initialType?: 'single' | 'periodic'; initialDraft?: Partial<TaskDraft> }) {
   const [d, setD] = useState<TaskDraft>({ ...EMPTY_DRAFT, ...(initialDraft ?? {}), type: initialDraft?.type ?? initialType ?? EMPTY_DRAFT.type })
-  const [coins, setCoins] = useState(initialDraft?.coins != null ? String(initialDraft.coins) : '10')
+  const [customWeekdays, setCustomWeekdays] = useState(false)
 
   // 编辑器已挂载时 initialDraft 变化要刷新表单；type 以 initialDraft.type 优先
   useEffect(() => {
     if (!initialDraft) return
     setD((prev) => ({ ...prev, ...initialDraft, type: initialDraft.type ?? initialType ?? prev.type }))
-    if (initialDraft.coins != null) setCoins(String(initialDraft.coins))
   }, [initialDraft, initialType])
 
   const toggleWeekday = (w: number) =>
@@ -152,9 +151,8 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
 
   const save = () => {
     if (!d.title.trim()) return
-    onAdd({ ...d, title: d.title.trim(), coins: Math.max(0, Number(coins) || 0) })
+    onAdd({ ...d, title: d.title.trim() })
     setD(EMPTY_DRAFT)
-    setCoins('10')
   }
 
   return (
@@ -185,25 +183,21 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
       {d.type === 'periodic' && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            {WEEKDAYS.map((w, i) => (
-              <button
-                key={i}
-                onClick={() => toggleWeekday(i)}
-                className="chip"
-                style={d.weekdays.includes(i) ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}
-              >
-                周{w}
-              </button>
+            {([['每天', [0, 1, 2, 3, 4, 5, 6]], ['工作日', [1, 2, 3, 4, 5]], ['周末', [0, 6]]] as [string, number[]][]).map(([label, wds]) => (
+              <button key={label} className="chip" onClick={() => { setD((p) => ({ ...p, weekdays: wds })); setCustomWeekdays(false) }} style={!customWeekdays && d.weekdays.join(',') === wds.join(',') ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}>{label}</button>
             ))}
+            <button className="chip" onClick={() => setCustomWeekdays(true)} style={customWeekdays ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}>自定义</button>
           </div>
-          <div className="flex items-center gap-1.5">
+          {customWeekdays && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {WEEKDAYS.map((w, i) => (
+                <button key={i} onClick={() => toggleWeekday(i)} className="chip" style={d.weekdays.includes(i) ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}>周{w}</button>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-1.5" style={{ opacity: 0.75 }}>
             {(['every', 'odd', 'even'] as WeekParity[]).map((p) => (
-              <button
-                key={p}
-                onClick={() => setD((prev) => ({ ...prev, parity: p }))}
-                className="chip"
-                style={d.parity === p ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}
-              >
+              <button key={p} onClick={() => setD((prev) => ({ ...prev, parity: p }))} className="chip" style={d.parity === p ? { outline: '1.5px solid var(--primary)' } : undefined}>
                 {p === 'every' ? '每周' : p === 'odd' ? '仅单周' : '仅双周'}
               </button>
             ))}
@@ -211,16 +205,10 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
           {d.weekdays.length > 0 && (
             <div className="flex flex-col gap-1.5">
               <span className="t-label" style={{ color: 'var(--text3)' }}>逐日执行时间（点击微调）</span>
-              {d.weekdays.map((day) => (
+              {[...d.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((day) => (
                 <div key={day} className="flex items-center gap-2">
                   <span className="t-label" style={{ width: 36 }}>周{WEEKDAYS[day]}</span>
-                  <input
-                    type="time"
-                    value={d.dayTimes?.[day] ?? d.execTime}
-                    onChange={(e) => setDayTime(day, e.target.value)}
-                    className="chip"
-                    style={{ color: 'var(--text)' }}
-                  />
+                  <input type="time" value={d.dayTimes?.[day] ?? d.execTime} onChange={(e) => setDayTime(day, e.target.value)} className="chip" style={{ color: 'var(--text)' }} />
                   {d.dayTimes?.[day] && d.dayTimes[day] !== d.execTime && (
                     <button className="chip" onClick={() => setDayTime(day, d.execTime)}>继承统一时间</button>
                   )}
@@ -237,10 +225,12 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
           <span className="t-label" style={{ color: 'var(--text2)' }}>执行时间</span>
           <input type="time" value={d.execTime} onChange={(e) => setD((p) => ({ ...p, execTime: e.target.value }))} className="chip" style={{ color: 'var(--text)' }} />
         </label>
-        <label className="flex items-center gap-2">
-          <span className="t-label" style={{ color: 'var(--text2)' }}>截止日期</span>
-          <input type="date" value={d.deadline} onChange={(e) => setD((p) => ({ ...p, deadline: e.target.value }))} className="chip" style={{ color: 'var(--text)' }} />
-        </label>
+        {d.type === 'single' && (
+          <label className="flex items-center gap-2">
+            <span className="t-label" style={{ color: 'var(--text2)' }}>截止日期</span>
+            <input type="date" value={d.deadline} onChange={(e) => setD((p) => ({ ...p, deadline: e.target.value }))} className="chip" style={{ color: 'var(--text)' }} />
+          </label>
+        )}
       </div>
 
       {/* quadrant */}
@@ -259,18 +249,6 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
       </div>
 
       {/* coins */}
-      <div className="flex items-center gap-2">
-        <span className="t-label" style={{ color: 'var(--text2)' }}>完成奖励</span>
-        <input
-          value={coins}
-          onChange={(e) => setCoins(e.target.value.replace(/\D/g, ''))}
-          inputMode="numeric"
-          className="chip"
-          style={{ width: 80, color: 'var(--text)' }}
-        />
-        <Coins size={16} strokeWidth={1.75} style={{ color: 'var(--text2)' }} />
-      </div>
-
       <div className="flex justify-end gap-2">
         <button className="chip" onClick={onCancel}>取消</button>
         <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={save}>

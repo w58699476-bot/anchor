@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, Coins, GraduationCap, RefreshCw, Sparkles } from 'lucide-react'
+import React, { useMemo, useState } from 'react'
+import { CalendarDays, GraduationCap, RefreshCw, Sparkles } from 'lucide-react'
 import type { ScheduleSlot, ScheduledHabit, Quote as QuoteType } from '../types'
 import { QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
 import { useApp } from '../store'
@@ -35,33 +35,10 @@ function resolveDaily(pool: QuoteType[], seen: string[], pick: { date: string; i
   return dailyPick(pool, seen, date)
 }
 
-function useAnimatedNumber(target: number, duration = 400): number {
-  const [display, setDisplay] = useState(target)
-  const prevRef = useRef(target)
-  useEffect(() => {
-    if (target === prevRef.current) return
-    const start = prevRef.current
-    const diff = target - start
-    const startTime = performance.now()
-    let raf = 0
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - startTime) / duration)
-      const eased = 1 - Math.pow(1 - t, 3)
-      setDisplay(Math.round(start + diff * eased))
-      if (t < 1) raf = requestAnimationFrame(tick)
-      else prevRef.current = target
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [target, duration])
-  return display
-}
-
 export function HomePage({ onNavigate }: { onNavigate: (t: string, focusId?: string) => void }) {
-  const { coins, tasks, scheduledHabits, dayOverrides, seenQuoteIds, seenStoryIds, dailyQuotePick, dailyStoryPick, addSeenQuote, addSeenStory, setDailyQuotePick, setDailyStoryPick } = useApp()
+  const { tasks, scheduledHabits, dayOverrides, seenQuoteIds, seenStoryIds, dailyQuotePick, dailyStoryPick, addSeenQuote, addSeenStory, setDailyQuotePick, setDailyStoryPick } = useApp()
   const [chatOpen, setChatOpen] = useState(false)
   const [storyExpanded, setStoryExpanded] = useState(false)
-  const animatedCoins = useAnimatedNumber(coins)
 
   const todayStr = dayStr(new Date())
   const overrideFor = (kind: 'task' | 'habit', refId: string, date: string) => dayOverrides.find((o) => o.kind === kind && o.refId === refId && o.date === date)
@@ -145,13 +122,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string, focusId?: str
             style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
           >
             <Sparkles size={18} strokeWidth={1.75} />
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.15 }}>
-              <span style={{ fontSize: 'var(--fs-body)', fontWeight: 500 }}>习惯培养</span>
-              <span className="tabular" style={{ fontSize: 'var(--fs-label)', color: 'var(--text3)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                <Coins size={11} strokeWidth={1.75} />
-                {animatedCoins}
-              </span>
-            </div>
+            <span style={{ fontSize: 'var(--fs-body)', fontWeight: 500 }}>习惯培养</span>
           </button>
         </div>
 

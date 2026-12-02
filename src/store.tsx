@@ -430,12 +430,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               : { ...x, done: true, doneDays: x.doneDays + 1, lastDoneAt: Date.now() }
             : x,
         ),
-        coins: s.coins + t.coins,
         checkinDates: withCheckin(s.checkinDates, today),
       }
     })
-    pushFire({ from, to: getFireTarget('coins'), color: '#F9AB00' })
-    showEncouragement({ text: `+${t.coins} 金币 · ${t.title}`, source: '任务完成', kind: 'quote', onUndo: () => undoTask(id) })
+    showEncouragement({ text: `已完成 · ${t.title}`, source: '任务完成', kind: 'quote', onUndo: () => undoTask(id) })
     haptic()
   }
 
@@ -451,7 +449,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             : { ...x, done: false, doneDays: Math.max(0, x.doneDays - 1), lastDoneAt: undefined }
           : x,
       ),
-      coins: Math.max(0, s.coins - t.coins),
     }))
   }
 

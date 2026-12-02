@@ -18,7 +18,7 @@ const TARGET_NAMES: Record<string, string> = {
   schedule: '习惯日程',
   calendar: '日历',
   study: '学习区',
-  todos: '每日必办',
+  todos: '任务清单',
   diary: '日记随笔',
   quotes: '金句与故事',
   memos: '备忘录',
