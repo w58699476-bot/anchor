@@ -296,6 +296,8 @@ interface AppContextValue {
   addMemo: (text: string) => void
   removeMemo: (id: string) => void
   updateMemo: (id: string, text: string) => void
+  addMemoImages: (id: string, urls: string[]) => void
+  removeMemoImage: (id: string, index: number) => void
   addDiary: (text: string, mood: string, tags?: string[]) => void
   addNote: (title: string, text: string, tags?: string[]) => void
   updateDiary: (id: string, patch: Partial<DiaryEntry>) => void
@@ -585,6 +587,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }
   const removeMemo = (id: string) => setState((s) => ({ ...s, memos: s.memos.filter((m) => m.id !== id) }))
   const updateMemo = (id: string, text: string) => setState((s) => ({ ...s, memos: s.memos.map((m) => (m.id === id ? { ...m, text } : m)) }))
+  const addMemoImages = (id: string, urls: string[]) => setState((s) => ({ ...s, memos: s.memos.map((m) => (m.id === id ? { ...m, images: [...(m.images || []), ...urls] } : m)) }))
+  const removeMemoImage = (id: string, index: number) => setState((s) => ({ ...s, memos: s.memos.map((m) => (m.id === id ? { ...m, images: (m.images || []).filter((_, i) => i !== index) } : m)) }))
 
   const addDiary = (text: string, mood: string, tags: string[] = []) => {
     if (!text.trim()) return
@@ -1072,6 +1076,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addMemo,
     removeMemo,
     updateMemo,
+    addMemoImages,
+    removeMemoImage,
     addDiary,
     addNote,
     updateDiary,

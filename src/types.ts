@@ -80,6 +80,7 @@ export interface Memo {
   text: string
   at: number
   subjectId?: string
+  images?: string[]
 }
 
 export interface DiaryEntry {

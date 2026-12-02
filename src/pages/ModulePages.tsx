@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import type { DiaryEntry, Quote, TrackId } from '../types'
 import { BOREDOM_ACTIONS, QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
-import { X } from 'lucide-react'
+import { Image as ImageIcon, X } from 'lucide-react'
 import { useApp } from '../store'
 import { generateCustomInspiration } from '../ai'
 import { useLongPress } from '../useLongPress'
@@ -380,14 +380,69 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
   )
 }
 
+/* ---------- 图片压缩 ---------- */
+async function fileToCompressedDataUrl(file: File, maxSide = 1024, maxBytes = 250 * 1024): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(r.result as string)
+    r.onerror = () => reject(new Error('read failed'))
+    r.readAsDataURL(file)
+  })
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image()
+    i.onload = () => resolve(i)
+    i.onerror = () => reject(new Error('decode failed'))
+    i.src = dataUrl
+  })
+  const scale = Math.min(1, maxSide / Math.max(img.width, img.height))
+  const w = Math.max(1, Math.round(img.width * scale))
+  const h = Math.max(1, Math.round(img.height * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return dataUrl
+  ctx.drawImage(img, 0, 0, w, h)
+  let quality = 0.85
+  let out = canvas.toDataURL('image/jpeg', quality)
+  while (out.length > maxBytes && quality > 0.35) {
+    quality -= 0.1
+    out = canvas.toDataURL('image/jpeg', quality)
+  }
+  return out
+}
+
+function pickImages(onDone: (urls: string[]) => void) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/*'
+  input.multiple = true
+  input.onchange = async () => {
+    const files = Array.from(input.files || [])
+    const urls: string[] = []
+    for (const f of files) {
+      try {
+        urls.push(await fileToCompressedDataUrl(f))
+      } catch {
+        /* 跳过无法读取的图片 */
+      }
+    }
+    onDone(urls)
+  }
+  input.click()
+}
+
 /* ---------- 备忘录 ---------- */
 export function MemosPage({ onBack }: { onBack: () => void }) {
-  const { memos, addMemo, removeMemo, updateMemo } = useApp()
+  const { memos, addMemo, removeMemo, updateMemo, addMemoImages, removeMemoImage } = useApp()
   const [memo, setMemo] = useState('')
   const [menu, setMenu] = useState<null | { id: string; text: string }>(null)
   const [editMemo, setEditMemo] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
+  const [viewer, setViewer] = useState<string | null>(null)
   const lp = useLongPress<{ id: string; text: string }>((m) => setMenu(m))
+  const imgLp = useLongPress<{ memoId: string; index: number }>((p) => removeMemoImage(p.memoId, p.index))
+
   return (
     <PageShell title="备忘录" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
@@ -396,23 +451,45 @@ export function MemosPage({ onBack }: { onBack: () => void }) {
           <button className="back-btn" style={{ width: 48, height: 48, flexShrink: 0 }} onClick={() => { addMemo(memo); setMemo('') }}>+</button>
         </div>
         <div className="flex flex-col gap-2">
-          {memos.map((m) => (
-            <div key={m.id} className="task-card" onPointerDown={() => lp.start({ id: m.id, text: m.text })} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
-              {editMemo === m.id ? (
-                <>
-                  <input className="chip flex-1" value={editText} onChange={(e) => setEditText(e.target.value)} style={{ color: 'var(--text)' }} autoFocus />
-                  <button className="chip" onClick={() => { updateMemo(m.id, editText); setEditMemo(null) }}>保存</button>
-                  <button className="chip" onClick={() => setEditMemo(null)}>取消</button>
-                </>
-              ) : (
-                <>
-                  <span className="t-body flex-1 min-w-0" style={{ color: 'var(--text)' }}>{m.text}</span>
-                  <span className="t-label tabular" style={{ color: 'var(--text3)' }}>{new Date(m.at).toLocaleDateString('zh-CN')}</span>
-                  <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeMemo(m.id)}><X size={16} strokeWidth={1.75} /></button>
-                </>
-              )}
-            </div>
-          ))}
+          {memos.map((m) => {
+            const imgs = m.images || []
+            return (
+              <div key={m.id} className="task-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }} onPointerDown={() => lp.start({ id: m.id, text: m.text })} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                <div className="flex items-center gap-2" style={{ width: '100%' }}>
+                  {editMemo === m.id ? (
+                    <>
+                      <input className="chip flex-1" value={editText} onChange={(e) => setEditText(e.target.value)} style={{ color: 'var(--text)' }} autoFocus />
+                      <button className="chip" onClick={() => { updateMemo(m.id, editText); setEditMemo(null) }}>保存</button>
+                      <button className="chip" onClick={() => setEditMemo(null)}>取消</button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="t-body flex-1 min-w-0" style={{ color: 'var(--text)' }}>{m.text}</span>
+                      <button className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={(e) => { e.stopPropagation(); pickImages((urls) => addMemoImages(m.id, urls)) }}><ImageIcon size={15} strokeWidth={1.75} />图片</button>
+                      <span className="t-label tabular" style={{ color: 'var(--text3)' }}>{new Date(m.at).toLocaleDateString('zh-CN')}</span>
+                      <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeMemo(m.id)}><X size={16} strokeWidth={1.75} /></button>
+                    </>
+                  )}
+                </div>
+                {imgs.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {imgs.map((u, i) => (
+                      <img
+                        key={i}
+                        src={u}
+                        alt=""
+                        onClick={() => setViewer(u)}
+                        onPointerDown={(e) => { e.stopPropagation(); imgLp.start({ memoId: m.id, index: i }) }}
+                        onPointerUp={imgLp.cancel}
+                        onPointerLeave={imgLp.cancel}
+                        style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 12, cursor: 'pointer', background: 'var(--surface)' }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
       {menu && (
@@ -424,6 +501,12 @@ export function MemosPage({ onBack }: { onBack: () => void }) {
             { label: '删除', danger: true, confirm: true, onClick: () => removeMemo(menu.id) },
           ]}
         />
+      )}
+      {viewer && (
+        <div className="rise-in" onClick={() => setViewer(null)} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+          <img src={viewer} alt="" style={{ maxWidth: '100%', maxHeight: '100%', borderRadius: 16 }} />
+          <button onClick={() => setViewer(null)} style={{ position: 'absolute', top: 20, right: 20, color: '#fff' }}><X size={26} strokeWidth={1.75} /></button>
+        </div>
       )}
     </PageShell>
   )
