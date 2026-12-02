@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ScheduledHabit, Task } from '../types'
 import { useApp } from '../store'
-import { PageShell, dayStr, isDueOn, effectiveTime, WEEKDAYS } from './shared'
+import { PageShell, TaskEditor, TaskDraft, dayStr, isDueOn, effectiveTime, WEEKDAYS } from './shared'
+import { vibrate } from '../nativeMonitor'
 
 type CalView = 'month' | 'week' | 'year'
 
@@ -48,8 +49,8 @@ function yearDays(year: number): Date[] {
   return days
 }
 
-export function CalendarPage({ onBack }: { onBack: () => void }) {
-  const { tasks, habits, scheduledHabits, dayOverrides, checkinDates, completeTask, undoTask, updateTask, completeScheduledHabit, undoScheduledHabit, addDayOverride, clearDayOverride } = useApp()
+export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNavigate: (t: string) => void }) {
+  const { tasks, habits, scheduledHabits, dayOverrides, checkinDates, completeTask, undoTask, updateTask, removeTask, completeScheduledHabit, undoScheduledHabit, removeScheduledHabit, addDayOverride, clearDayOverride } = useApp()
   const [view, setView] = useState<CalView>('month')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
@@ -57,6 +58,11 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
   const [moveTo, setMoveTo] = useState('')
   const [drag, setDrag] = useState<null | { item: CalItem; x: number; y: number; active: boolean }>(null)
   const [overDate, setOverDate] = useState<string | null>(null)
+  const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
+  const [editingDraft, setEditingDraft] = useState<Partial<TaskDraft> | null>(null)
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const longPressTimer = useRef<number | null>(null)
 
   const habitById = (id: string) => habits.find((h) => h.id === id)
 
@@ -132,6 +138,28 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
     const isSingle = it.kind === 'task' && t?.type === 'single'
     setAdjust({ kind: it.kind, refId: it.id, naturalDate: it.naturalDate, title: it.title, isSingle: !!isSingle })
     setMoveTo('')
+    setConfirming(false)
+  }
+
+  const startLongPress = (it: CalItem, e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    if (longPressTimer.current != null) clearTimeout(longPressTimer.current)
+    longPressTimer.current = window.setTimeout(() => {
+      vibrate()
+      openAdjust(it)
+    }, 500)
+  }
+
+  const cancelLongPress = () => {
+    if (longPressTimer.current != null) { clearTimeout(longPressTimer.current); longPressTimer.current = null }
+  }
+
+  const doDelete = () => {
+    if (!adjust) return
+    if (adjust.kind === 'task') removeTask(adjust.refId)
+    else removeScheduledHabit(adjust.refId)
+    setAdjust(null)
+    setConfirming(false)
   }
 
   const hasOverride = (kind: 'task' | 'habit', refId: string, date: string) =>
@@ -144,6 +172,7 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
 
   const moveItemDrag = (e: React.PointerEvent) => {
     if (!drag) return
+    cancelLongPress()
     const dx = e.clientX - drag.x
     const dy = e.clientY - drag.y
     if (!drag.active && Math.hypot(dx, dy) < 8) return
@@ -177,7 +206,7 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
 
   const renderItem = (it: CalItem, idx: number, isToday: boolean, onDragStart?: (it: CalItem, e: React.PointerEvent) => void) => {
     return (
-      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '8px 10px', opacity: it.done ? 0.55 : 1 }}>
+      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '8px 10px', opacity: it.done ? 0.55 : 1 }} onPointerDown={(e) => startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
         <span style={{ width: 7, height: 7, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', flexShrink: 0 }} />
         <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} onPointerDown={onDragStart ? (e) => onDragStart(it, e) : undefined} style={{ cursor: isToday ? 'default' : 'pointer', touchAction: onDragStart ? 'none' : undefined }}>
           <span className="t-body" style={{ color: 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -340,28 +369,33 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
         )}
       </div>
 
-      {/* 单日调整菜单 */}
+      {/* 条目操作菜单（长按 / 点调整） */}
       {adjust && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 70 }}>
           <div onClick={() => setAdjust(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.3)' }} />
           <div className="card flex flex-col gap-2" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, margin: '0 auto', maxWidth: 430, background: 'var(--canvas)', borderRadius: '28px 28px 0 0', padding: '16px 20px 28px' }}>
             <div style={{ width: 32, height: 4, borderRadius: 2, background: 'var(--border)', margin: '0 auto 12px' }} />
             <p className="t-body" style={{ color: 'var(--text)', fontWeight: 600 }}>{adjust.title}</p>
+
+            <button className="chip" onClick={() => {
+              if (adjust.kind === 'task') {
+                const t = tasks.find((x) => x.id === adjust.refId)
+                if (t) { setEditingDraft({ ...t }); setEditingTaskId(t.id); setEditing('single'); setAdjust(null) }
+              } else {
+                onNavigate('schedule')
+                setAdjust(null)
+              }
+            }}>编辑</button>
+
             <div className="flex items-center gap-2">
               <input type="date" className="chip flex-1" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} style={{ color: 'var(--text)' }} />
-              <button
-                className="chip"
-                disabled={!moveTo}
-                style={{ background: moveTo ? 'var(--primary)' : 'var(--surface)', color: moveTo ? 'var(--primary-ink)' : 'var(--text3)' }}
-                onClick={() => {
-                  if (adjust.isSingle) updateTask(adjust.refId, { deadline: moveTo })
-                  else addDayOverride({ kind: adjust.kind, refId: adjust.refId, date: adjust.naturalDate, action: 'move', toDate: moveTo })
-                  setAdjust(null)
-                }}
-              >
-                改到某天
-              </button>
+              <button className="chip" disabled={!moveTo} style={{ background: moveTo ? 'var(--primary)' : 'var(--surface)', color: moveTo ? 'var(--primary-ink)' : 'var(--text3)' }} onClick={() => {
+                if (adjust.isSingle) updateTask(adjust.refId, { deadline: moveTo })
+                else addDayOverride({ kind: adjust.kind, refId: adjust.refId, date: adjust.naturalDate, action: 'move', toDate: moveTo })
+                setAdjust(null)
+              }}>改到某天</button>
             </div>
+
             {!adjust.isSingle && (
               <>
                 <button className="chip" onClick={() => { addDayOverride({ kind: adjust.kind, refId: adjust.refId, date: adjust.naturalDate, action: 'skip' }); setAdjust(null) }}>这天不做</button>
@@ -370,8 +404,31 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
                 )}
               </>
             )}
+
+            {confirming ? (
+              <div className="flex items-center gap-2">
+                <span className="t-small" style={{ color: '#B3261E' }}>确认删除？</span>
+                <button className="chip" style={{ background: '#B3261E', color: '#fff' }} onClick={doDelete}>确认删除</button>
+                <button className="chip" onClick={() => setConfirming(false)}>取消</button>
+              </div>
+            ) : (
+              <button className="chip" style={{ color: '#B3261E' }} onClick={() => setConfirming(true)}>删除{adjust.kind === 'task' ? '任务' : '排期'}</button>
+            )}
+
             <button className="chip" onClick={() => setAdjust(null)}>取消</button>
           </div>
+        </div>
+      )}
+
+      {/* 编辑任务 */}
+      {editing && (
+        <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', overflowY: 'auto', padding: 16 }}>
+          <TaskEditor
+            initialType="single"
+            initialDraft={editingDraft ?? undefined}
+            onAdd={(d) => { if (editingTaskId) updateTask(editingTaskId, d); setEditing(null); setEditingDraft(null); setEditingTaskId(null) }}
+            onCancel={() => { setEditing(null); setEditingDraft(null); setEditingTaskId(null) }}
+          />
         </div>
       )}
 

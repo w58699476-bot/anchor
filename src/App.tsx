@@ -282,7 +282,7 @@ export default function App() {
             {overlay === 'monitor' && <MonitorPage onBack={() => setOverlay(null)} onShowBlock={(app) => setBlockedApp(app)} />}
             {overlay === 'habits' && <HabitsPage onBack={() => setOverlay(null)} />}
             {overlay === 'schedule' && <SchedulePage onBack={() => setOverlay(null)} />}
-            {overlay === 'calendar' && <CalendarPage onBack={() => setOverlay(null)} />}
+            {overlay === 'calendar' && <CalendarPage onBack={() => setOverlay(null)} onNavigate={navigate} />}
           </div>
         </OverlayErrorBoundary>
       )}
