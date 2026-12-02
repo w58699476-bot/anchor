@@ -16,10 +16,6 @@ interface CalItem {
   naturalDate: string // 排期覆盖表的 key（自然排期日）
 }
 
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
-
 function addDays(d: Date, n: number): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 }
@@ -51,18 +47,18 @@ function yearDays(year: number): Date[] {
 
 export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNavigate: (t: string) => void }) {
   const { tasks, habits, scheduledHabits, dayOverrides, checkinDates, completeTask, undoTask, updateTask, removeTask, completeScheduledHabit, undoScheduledHabit, removeScheduledHabit, addDayOverride, clearDayOverride } = useApp()
-  const [view, setView] = useState<CalView>('month')
+  const [view, setView] = useState<CalView>('week')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
   const [adjust, setAdjust] = useState<null | { kind: 'task' | 'habit'; refId: string; naturalDate: string; title: string; isSingle: boolean }>(null)
   const [moveTo, setMoveTo] = useState('')
-  const [drag, setDrag] = useState<null | { item: CalItem; x: number; y: number; active: boolean }>(null)
-  const [overDate, setOverDate] = useState<string | null>(null)
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [editingDraft, setEditingDraft] = useState<Partial<TaskDraft> | null>(null)
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const longPressTimer = useRef<number | null>(null)
+  const swipeStartX = useRef<number | null>(null)
+  const swiped = useRef(false)
 
   const habitById = (id: string) => habits.find((h) => h.id === id)
 
@@ -128,6 +124,12 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
     else setCursor((c) => new Date(c.getFullYear() + dir, 0, 1))
   }
 
+  const goToday = () => {
+    const t = new Date()
+    setSelected(t)
+    setCursor(t)
+  }
+
   const headerLabel = (() => {
     if (view === 'month') return `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月`
     if (view === 'week') return `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月`
@@ -166,50 +168,35 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   const hasOverride = (kind: 'task' | 'habit', refId: string, date: string) =>
     dayOverrides.some((o) => o.kind === kind && o.refId === refId && o.date === date)
 
-  const startItemDrag = (it: CalItem, e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return
-    setDrag({ item: it, x: e.clientX, y: e.clientY, active: false })
+  // 周条左右滑动
+  const onStripPointerDown = (e: React.PointerEvent) => {
+    swipeStartX.current = e.clientX
+    swiped.current = false
+  }
+  const onStripPointerMove = (e: React.PointerEvent) => {
+    if (swipeStartX.current != null && Math.abs(e.clientX - swipeStartX.current) > 12) swiped.current = true
+  }
+  const onStripPointerUp = (e: React.PointerEvent) => {
+    if (swipeStartX.current == null) return
+    const dx = e.clientX - swipeStartX.current
+    swipeStartX.current = null
+    if (Math.abs(dx) > 40) shift(dx > 0 ? -1 : 1)
   }
 
-  const moveItemDrag = (e: React.PointerEvent) => {
-    if (!drag) return
-    cancelLongPress()
-    const dx = e.clientX - drag.x
-    const dy = e.clientY - drag.y
-    if (!drag.active && Math.hypot(dx, dy) < 8) return
-    if (!drag.active) setDrag({ ...drag, active: true })
-    setDrag({ ...drag, active: true, x: e.clientX, y: e.clientY })
-    const el = document.elementFromPoint(e.clientX, e.clientY)
-    const col = el?.closest?.('[data-date]') as HTMLElement | null
-    setOverDate(col?.getAttribute('data-date') ?? null)
-  }
+  const renderDots = (items: CalItem[]) => (items.length > 0 ? (
+    <div className="flex gap-1" style={{ flexWrap: 'wrap', justifyContent: 'center', minHeight: 6 }}>
+      {items.slice(0, 3).map((it, i) => (
+        <span key={i} style={{ width: 4, height: 4, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', opacity: it.done ? 0.35 : 1 }} />
+      ))}
+      {items.length > 3 && <span className="t-small" style={{ color: 'var(--text3)', fontSize: 9, lineHeight: 1 }}>+{items.length - 3}</span>}
+    </div>
+  ) : null)
 
-  const endItemDrag = () => {
-    if (drag?.active && overDate) dropItem(drag.item, overDate)
-    setDrag(null)
-    setOverDate(null)
-  }
-
-  const dropItem = (it: CalItem, targetDate: string) => {
-    if (it.kind === 'task') {
-      const t = tasks.find((x) => x.id === it.id)
-      if (t?.type === 'single') {
-        updateTask(it.id, { deadline: targetDate })
-        return
-      }
-      if (targetDate === it.naturalDate) clearDayOverride('task', it.id, it.naturalDate)
-      else addDayOverride({ kind: 'task', refId: it.id, date: it.naturalDate, action: 'move', toDate: targetDate })
-    } else {
-      if (targetDate === it.naturalDate) clearDayOverride('habit', it.id, it.naturalDate)
-      else addDayOverride({ kind: 'habit', refId: it.id, date: it.naturalDate, action: 'move', toDate: targetDate })
-    }
-  }
-
-  const renderItem = (it: CalItem, idx: number, isToday: boolean, onDragStart?: (it: CalItem, e: React.PointerEvent) => void) => {
+  const renderItem = (it: CalItem, idx: number, isToday: boolean) => {
     return (
-      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '8px 10px', opacity: it.done ? 0.55 : 1 }} onPointerDown={(e) => startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
-        <span style={{ width: 7, height: 7, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', flexShrink: 0 }} />
-        <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} onPointerDown={onDragStart ? (e) => onDragStart(it, e) : undefined} style={{ cursor: isToday ? 'default' : 'pointer', touchAction: onDragStart ? 'none' : undefined }}>
+      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '10px 12px', opacity: it.done ? 0.55 : 1 }} onPointerDown={(e) => startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
+        <span style={{ width: 8, height: 8, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', flexShrink: 0 }} />
+        <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
           <span className="t-body" style={{ color: 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {it.title}
           </span>
@@ -239,34 +226,102 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
     )
   }
 
+  // 选中那天的完整列表（周/月共用）
+  const selItems = itemsForDate(selected)
+  const selIsToday = dayStr(selected) === todayStr
+  const renderDayList = () => (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between">
+        <span className="t-card" style={{ color: 'var(--text)', fontWeight: 600 }}>
+          {selected.getMonth() + 1} 月 {selected.getDate()} 日 · 周{WEEKDAYS[selected.getDay()]}
+        </span>
+        {selIsToday && <span className="t-small" style={{ color: '#137333' }}>今天</span>}
+      </div>
+      {selItems.length === 0 ? (
+        <p className="t-label" style={{ color: 'var(--text3)', padding: '12px 0' }}>这一天没有安排。</p>
+      ) : (
+        <>
+          {selItems.filter(isDailyItem).length > 0 && (
+            <>
+              <span className="t-label" style={{ color: 'var(--text2)' }}>每天的</span>
+              {selItems.filter(isDailyItem).map((it, i) => renderItem(it, i, selIsToday))}
+            </>
+          )}
+          {selItems.filter((it) => !isDailyItem(it)).length > 0 && (
+            <>
+              <span className="t-label" style={{ color: 'var(--text2)' }}>一次性的</span>
+              {selItems.filter((it) => !isDailyItem(it)).map((it, i) => renderItem(it, i, selIsToday))}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )
+
   return (
     <div className="page">
       <header className="page-header">
         <button className="back-btn" onClick={onBack} aria-label="返回"><ArrowLeft size={20} strokeWidth={1.75} /></button>
         <span className="page-title">日历</span>
-        <div className="flex items-center rounded-xl p-0.5" style={{ background: 'var(--surface)' }}>
-          {([['week', '周'], ['month', '月'], ['year', '年']] as const).map(([v, label]) => (
-            <button key={v} onClick={() => setView(v)} style={{ height: 32, padding: '0 12px', borderRadius: 10, background: view === v ? 'var(--canvas)' : 'transparent', color: view === v ? 'var(--text)' : 'var(--text3)', fontWeight: view === v ? 600 : 400, fontSize: 'var(--fs-label)' }}>
-              {label}
-            </button>
-          ))}
-        </div>
       </header>
 
-      <div className="page-body no-scroll" style={{ paddingBottom: 32 }}>
-        {/* nav */}
+      <div className="page-body no-scroll" style={{ paddingBottom: 96 }}>
+        {/* 顶栏：左 < 月份 >，右 周/月/年 */}
         <div className="flex items-center justify-between" style={{ marginBottom: 12 }}>
-          <button onClick={() => shift(-1)} aria-label="上一" style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronLeft size={20} strokeWidth={1.75} /></button>
-          <span className="t-body" style={{ color: 'var(--text)', fontWeight: 600 }}>{headerLabel}</span>
-          <button onClick={() => shift(1)} aria-label="下一" style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronRight size={20} strokeWidth={1.75} /></button>
+          <div className="flex items-center gap-1">
+            <button onClick={() => shift(-1)} aria-label="上一" style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronLeft size={20} strokeWidth={1.75} /></button>
+            <span className="t-body" style={{ color: 'var(--text)', fontWeight: 600 }}>{headerLabel}</span>
+            <button onClick={() => shift(1)} aria-label="下一" style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronRight size={20} strokeWidth={1.75} /></button>
+          </div>
+          <div className="flex items-center rounded-xl p-0.5" style={{ background: 'var(--surface)' }}>
+            {([['week', '周'], ['month', '月'], ['year', '年']] as const).map(([v, label]) => (
+              <button key={v} onClick={() => setView(v)} style={{ height: 32, padding: '0 12px', borderRadius: 10, background: view === v ? 'var(--canvas)' : 'transparent', color: view === v ? 'var(--text)' : 'var(--text3)', fontWeight: view === v ? 600 : 400, fontSize: 'var(--fs-label)' }}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* 月视图 */}
+        {/* 周视图：周条 + 当日列表 */}
+        {view === 'week' && (
+          <>
+            <div onPointerDown={onStripPointerDown} onPointerMove={onStripPointerMove} onPointerUp={onStripPointerUp} style={{ touchAction: 'pan-y' }}>
+              <div className="grid grid-cols-7" style={{ gap: 4 }}>
+                {weekDays(cursor).map((d) => {
+                  const ds = dayStr(d)
+                  const isToday = ds === todayStr
+                  const isSel = ds === dayStr(selected)
+                  const items = itemsOf(d)
+                  return (
+                    <button
+                      key={ds}
+                      onClick={() => { if (swiped.current) { swiped.current = false; return } setSelected(d) }}
+                      style={{
+                        height: 70,
+                        borderRadius: 14,
+                        border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)',
+                        background: isToday ? '#E8F0FE' : 'var(--surface)',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+                      }}
+                    >
+                      <span className="t-small" style={{ color: isToday ? 'var(--primary)' : 'var(--text3)' }}>周{WEEKDAYS[d.getDay()]}</span>
+                      <span className="tabular" style={{ fontSize: 18, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
+                      {renderDots(items)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2" style={{ marginTop: 16 }}>{renderDayList()}</div>
+          </>
+        )}
+
+        {/* 月视图：整月网格（高度下调）+ 当日列表 */}
         {view === 'month' && (
           <>
             <div className="grid grid-cols-7" style={{ gap: 4 }}>
               {WEEKDAYS.map((w) => (
-                <div key={w} className="t-small" style={{ textAlign: 'center', color: 'var(--text3)', padding: '4px 0' }}>周{w}</div>
+                <div key={w} className="t-small" style={{ textAlign: 'center', color: 'var(--text3)', padding: '2px 0' }}>周{w}</div>
               ))}
               {monthDays(cursor).map((d) => {
                 const ds = dayStr(d)
@@ -279,78 +334,22 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
                     key={ds}
                     onClick={() => setSelected(d)}
                     style={{
-                      height: 52,
-                      borderRadius: 12,
+                      height: 34,
+                      borderRadius: 10,
                       border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)',
                       background: isToday ? '#E8F0FE' : 'var(--surface)',
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+                      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
                       opacity: isCur ? 1 : 0.4,
                     }}
                   >
                     <span className="tabular" style={{ fontSize: 14, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
-                    {items.length > 0 && (
-                      <div className="flex gap-1" style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-                        {items.slice(0, 3).map((it, i) => (
-                          <span key={i} style={{ width: 4, height: 4, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', opacity: it.done ? 0.35 : 1 }} />
-                        ))}
-                        {items.length > 3 && <span className="t-small" style={{ color: 'var(--text3)', fontSize: 9, lineHeight: 1 }}>+{items.length - 3}</span>}
-                      </div>
-                    )}
+                    {renderDots(items)}
                   </button>
                 )
               })}
             </div>
-
-            {/* 选中日列表 */}
-            <div className="flex flex-col gap-2" style={{ marginTop: 16 }}>
-              <div className="flex items-center justify-between">
-                <span className="t-card" style={{ color: 'var(--text)', fontWeight: 600 }}>
-                  {selected.getMonth() + 1} 月 {selected.getDate()} 日 · 周{WEEKDAYS[selected.getDay()]}
-                </span>
-                {dayStr(selected) === todayStr && <span className="t-small" style={{ color: '#137333' }}>今天</span>}
-              </div>
-              {itemsOf(selected).length === 0 ? (
-                <p className="t-label" style={{ color: 'var(--text3)', padding: '12px 0' }}>这一天没有安排。</p>
-              ) : (
-                <>
-                  {itemsOf(selected).filter(isDailyItem).length > 0 && (
-                    <>
-                      <span className="t-label" style={{ color: 'var(--text2)' }}>每天的</span>
-                      {itemsOf(selected).filter(isDailyItem).map((it, i) => renderItem(it, i, dayStr(selected) === todayStr))}
-                    </>
-                  )}
-                  {itemsOf(selected).filter((it) => !isDailyItem(it)).length > 0 && (
-                    <>
-                      <span className="t-label" style={{ color: 'var(--text2)' }}>一次性的</span>
-                      {itemsOf(selected).filter((it) => !isDailyItem(it)).map((it, i) => renderItem(it, i, dayStr(selected) === todayStr))}
-                    </>
-                  )}
-                </>
-              )}
-            </div>
+            <div className="flex flex-col gap-2" style={{ marginTop: 16 }}>{renderDayList()}</div>
           </>
-        )}
-
-        {/* 周视图 */}
-        {view === 'week' && (
-          <div className="grid grid-cols-7" style={{ gap: 4 }} onPointerMove={moveItemDrag} onPointerUp={endItemDrag} onPointerCancel={endItemDrag}>
-            {weekDays(cursor).map((d) => {
-              const ds = dayStr(d)
-              const isToday = ds === todayStr
-              const items = itemsOf(d)
-              return (
-                <div key={ds} data-date={ds} style={{ minWidth: 0, outline: overDate === ds ? '2px solid var(--primary)' : 'none', borderRadius: 8 }}>
-                  <div style={{ textAlign: 'center', padding: '6px 0', background: isToday ? '#E8F0FE' : 'var(--surface)', borderRadius: 10, marginBottom: 6 }}>
-                    <span className="t-small" style={{ color: 'var(--text3)', display: 'block' }}>周{WEEKDAYS[d.getDay()]}</span>
-                    <span className="tabular" style={{ fontSize: 15, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    {items.map((it, i) => renderItem(it, i, isToday, startItemDrag))}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
         )}
 
         {/* 年视图热力图 */}
@@ -382,6 +381,22 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
           </>
         )}
       </div>
+
+      {/* 一键回到今天 */}
+      {dayStr(selected) !== todayStr && (
+        <button
+          onClick={goToday}
+          className="rise-in"
+          style={{
+            position: 'fixed', right: 20, bottom: 24, zIndex: 60,
+            background: '#fff', color: '#333', borderRadius: 9999,
+            padding: '10px 20px', boxShadow: '0 4px 16px rgba(0,0,0,0.14)', border: '1px solid var(--border)',
+            fontWeight: 600,
+          }}
+        >
+          今天
+        </button>
+      )}
 
       {/* 条目操作菜单（长按 / 点调整） */}
       {adjust && (
@@ -443,13 +458,6 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
             onAdd={(d) => { if (editingTaskId) updateTask(editingTaskId, d); setEditing(null); setEditingDraft(null); setEditingTaskId(null) }}
             onCancel={() => { setEditing(null); setEditingDraft(null); setEditingTaskId(null) }}
           />
-        </div>
-      )}
-
-      {/* 拖动跟手卡片 */}
-      {drag?.active && (
-        <div className="pointer-events-none" style={{ position: 'fixed', left: drag.x + 12, top: drag.y + 12, zIndex: 90, transform: 'translate(-50%, -50%)', background: 'var(--canvas)', border: '1px solid var(--primary)', borderRadius: 12, padding: '8px 14px', boxShadow: '0 4px 16px rgba(0,0,0,0.16)', opacity: 0.9 }}>
-          <span className="t-body" style={{ color: 'var(--text)', whiteSpace: 'nowrap' }}>{drag.item.title}</span>
         </div>
       )}
     </div>
