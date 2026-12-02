@@ -1,4 +1,4 @@
-import type { HabitKind, Quote } from './types'
+import type { HabitKind, Quote, ScheduleSlot } from './types'
 import { QUOTE_LIBRARY, STORY_LIBRARY } from './data'
 
 export async function generateEncouragement(key: string, prompt: string): Promise<string> {
@@ -329,5 +329,166 @@ export async function generateCustomInspiration(
   } catch {
     const fallback = kind === 'quote' ? QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)] : STORY_LIBRARY[Math.floor(Math.random() * STORY_LIBRARY.length)]
     return { ...fallback, id: 'ai-' + Date.now(), ai: true }
+  }
+}
+
+/* ---------------- AI 指挥口：意图识别与预览草拟 ---------------- */
+
+export type CommandIntent = 'task' | 'habit' | 'schedule' | 'navigate' | 'guide'
+
+export interface HabitCommandDraft {
+  name: string
+  time?: string // "HH:mm"，缺省表示待用户确认
+  slot?: ScheduleSlot
+  unit?: string
+  normalValue?: number
+  fallbackValue?: number
+  fallbackAction?: string
+  totalTarget?: number
+  normalCoins?: number
+  fallbackCoins?: number
+  wishes: string[]
+}
+
+export type CommandResult =
+  | { intent: 'task'; tasks: ParsedTask[] }
+  | { intent: 'schedule'; tasks: ParsedTask[] }
+  | { intent: 'habit'; draft: HabitCommandDraft }
+  | { intent: 'navigate'; target: string }
+  | { intent: 'guide'; message: string; target: string }
+  | { intent: 'unknown'; message: string }
+
+const UNIT_ALIASES: Record<string, string> = {
+  单词: '词', 词: '词', 页: '页', 次: '次', 分钟: '分钟', 小时: '小时',
+  组: '组', 公里: '公里', km: '公里', 篇: '篇', 遍: '遍', 个: '次',
+}
+
+const NAV_TARGETS: { keys: string[]; target: string }[] = [
+  { keys: ['应用监控', '监控'], target: 'monitor' },
+  { keys: ['学习区', '学习'], target: 'study' },
+  { keys: ['复利成长', '成长'], target: 'growth' },
+  { keys: ['愿望商店', '商店', '银行'], target: 'bank' },
+  { keys: ['习惯培养', '培养习惯'], target: 'habits' },
+  { keys: ['习惯日程', '日程', '排期'], target: 'schedule' },
+  { keys: ['每日必办', '必办', '待办'], target: 'todos' },
+  { keys: ['金句', '故事'], target: 'quotes' },
+  { keys: ['日记', '随笔'], target: 'diary' },
+  { keys: ['备忘录', '速记'], target: 'memos' },
+  { keys: ['无聊急救'], target: 'boredom' },
+  { keys: ['设置'], target: 'settings' },
+]
+
+function matchNavigate(text: string): string | undefined {
+  for (const n of NAV_TARGETS) if (n.keys.some((k) => text.includes(k))) return n.target
+  return undefined
+}
+
+function localClassify(text: string): CommandIntent {
+  const t = text.trim()
+  // 找功能：打开/进入/前往 + 已知功能
+  if (/^(打开|进入|前往|去)/.test(t) && matchNavigate(t)) return 'navigate'
+  // 防沉迷改动 → 只能指引，不能直接改
+  if (/改成|改为|限制|限额|屏蔽|拦截|删除|冷静|每天\s*\d+\s*(分钟|小时)/.test(t)) return 'guide'
+  // 建习惯
+  if (/习惯|养成|培养|戒|健身|早睡|冥想|坚持/.test(t)) return 'habit'
+  // 每日重复的提醒 → 习惯
+  if (/每天|每晚|每早|每周/.test(t) && /提醒|背|做|跑|读|练|写|学|运动/.test(t)) return 'habit'
+  // 一次性时间提醒 → 排日程
+  if (/提醒|明天|后天|晚上|早上|上午|下午|排/.test(t)) return 'schedule'
+  return 'task'
+}
+
+function localHabitDraft(text: string): HabitCommandDraft {
+  const t = text.trim()
+  let time: string | undefined
+  let slot: ScheduleSlot | undefined
+  const hm = t.match(/(\d{1,2})\s*[:：点]\s*(\d{0,2})/)
+  if (hm) {
+    let h = Number(hm[1])
+    const m = Number(hm[2] || '0')
+    if (/晚上|下午/.test(t) && h < 12) h += 12
+    time = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+  } else if (/晚上|睡前/.test(t)) slot = 'evening'
+  else if (/早上|早晨|上午/.test(t)) slot = 'morning'
+  else if (/下午/.test(t)) slot = 'afternoon'
+
+  const qm = t.match(/(\d+)\s*个?\s*(单词|词|页|次|分钟|小时|组|公里|km|篇|遍|个)/)
+  const unit = qm ? (UNIT_ALIASES[qm[2]] ?? '次') : undefined
+  const normalValue = qm ? Number(qm[1]) : undefined
+
+  let name = t
+    .replace(/每天|每晚|每早|每周|提醒我|提醒|帮我|创建一个|一个|养成|培养|坚持|新建|添加/g, '')
+    .replace(/\d{1,2}\s*[:：点]\s*\d{0,2}/g, '')
+    .replace(/\d+\s*个?\s*/g, '')
+    .replace(/晚上|早上|早晨|上午|下午|睡前/g, '')
+    .trim()
+  if (!name) name = t
+  return { name, time, slot, unit, normalValue, wishes: [] }
+}
+
+async function deepseekHabitDraft(key: string, text: string): Promise<HabitCommandDraft> {
+  const res = await fetch('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({
+      model: 'deepseek-chat',
+      messages: [
+        {
+          role: 'system',
+          content:
+            '你是习惯信息提取器。只输出纯 JSON 对象，禁止 Markdown 代码块。字段：name(习惯名,string)、time(提醒时间"HH:mm"，未提及则空字符串)、slot(时段"morning"|"afternoon"|"evening"，未提及则空字符串)、unit(计量单位，如词/页/分钟/次，未提及则空字符串)、normalValue(每次正常数量,number，未提及则 0)、fallbackValue(保底数量,number，未提及则 0)、wishes(string[]，明确愿望)。只提取用户明说的信息，缺失字段一律留空/0/[]，绝不编造时间、数量或单位。',
+        },
+        { role: 'user', content: text },
+      ],
+      temperature: 0.2,
+      max_tokens: 400,
+      stream: false,
+    }),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const data = await res.json()
+  const raw: string = data?.choices?.[0]?.message?.content ?? ''
+  const m = raw.match(/\{[\s\S]*\}/)
+  if (!m) throw new Error('no object')
+  const obj = JSON.parse(m[0])
+  return {
+    name: String(obj.name || '').trim(),
+    time: obj.time ? String(obj.time) : undefined,
+    slot: obj.slot === 'morning' || obj.slot === 'afternoon' || obj.slot === 'evening' ? obj.slot : undefined,
+    unit: obj.unit ? String(obj.unit) : undefined,
+    normalValue: Number(obj.normalValue) > 0 ? Number(obj.normalValue) : undefined,
+    fallbackValue: Number(obj.fallbackValue) > 0 ? Number(obj.fallbackValue) : undefined,
+    wishes: Array.isArray(obj.wishes) ? obj.wishes.map(String) : [],
+  }
+}
+
+/**
+ * AI 指挥口：一句话意图识别。
+ * forceIntent 用于用户手动切换意图类型（判错时一键切换，不用重打字）。
+ * 无 Key 或网络失败时回退本地规则；解析不了返回 unknown（不编造）。
+ */
+export async function parseCommand(key: string, text: string, forceIntent?: 'task' | 'habit' | 'schedule' | 'navigate'): Promise<CommandResult> {
+  const t = text.trim()
+  if (!t) return { intent: 'unknown', message: '没解析出来，请换一种说法' }
+  const intent: CommandIntent = forceIntent ?? localClassify(t)
+  switch (intent) {
+    case 'navigate': {
+      const target = matchNavigate(t)
+      return target ? { intent: 'navigate', target } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
+    }
+    case 'guide':
+      return { intent: 'guide', message: '限额、拦截与冷静期属于应用监控的防沉迷设置，我不能直接帮你改，但可以带你过去。', target: 'monitor' }
+    case 'habit': {
+      const draft = key ? await deepseekHabitDraft(key, t).catch(() => null) : null
+      return { intent: 'habit', draft: draft ?? localHabitDraft(t) }
+    }
+    case 'schedule': {
+      const tasks = await parseOrSplitTasks(key, t)
+      return tasks.length ? { intent: 'schedule', tasks } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
+    }
+    default: {
+      const tasks = await parseOrSplitTasks(key, t)
+      return tasks.length ? { intent: 'task', tasks } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
+    }
   }
 }

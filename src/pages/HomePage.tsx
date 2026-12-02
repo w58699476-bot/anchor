@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowRight,
   BookOpen,
-  Calendar,
   CalendarClock,
   Check,
   Coins,
@@ -11,7 +11,6 @@ import {
   Minus,
   Plus,
   Quote,
-  Repeat,
   Settings,
   Sparkles,
   StickyNote,
@@ -21,13 +20,13 @@ import {
   Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { Task } from '../types'
+import type { Task, ScheduleSlot } from '../types'
 import { QUADRANTS } from '../data'
 import { useApp } from '../store'
 import { Brand } from '../icons'
 import { TaskEditor, TaskDraft, deadlineLabel, effectiveTime, isDueToday, sortTasks, WEEKDAYS, dayStr } from './shared'
-import { parseOrSplitTasks } from '../ai'
-import type { ParsedTask } from '../ai'
+import { parseCommand } from '../ai'
+import type { CommandResult, HabitCommandDraft, ParsedTask } from '../ai'
 
 const TARGET_ICONS: Record<string, LucideIcon> = {
   study: GraduationCap,
@@ -42,6 +41,42 @@ const TARGET_ICONS: Record<string, LucideIcon> = {
   settings: Settings,
   habits: Sparkles,
   schedule: CalendarClock,
+}
+
+const NAV_LABELS: Record<string, string> = {
+  monitor: '打开应用监控', study: '打开学习区', growth: '打开复利成长', bank: '打开愿望商店',
+  habits: '打开习惯培养', schedule: '打开习惯日程', todos: '打开每日必办', quotes: '打开金句与故事',
+  diary: '打开日记随笔', memos: '打开备忘录', boredom: '打开无聊急救', settings: '打开设置',
+}
+
+const SLOT_OPTIONS: { slot: ScheduleSlot; label: string }[] = [
+  { slot: 'morning', label: '早晨' },
+  { slot: 'afternoon', label: '下午' },
+  { slot: 'evening', label: '晚上' },
+]
+
+const EXAMPLE_HINTS = [
+  '每天晚上 8 点提醒我背 30 个单词',
+  '帮我创建一个健身习惯',
+  '打开应用监控',
+]
+
+const INTENT_TABS: { intent: 'task' | 'habit' | 'schedule' | 'navigate'; label: string }[] = [
+  { intent: 'task', label: '记任务' },
+  { intent: 'habit', label: '建习惯' },
+  { intent: 'schedule', label: '排日程' },
+  { intent: 'navigate', label: '找功能' },
+]
+
+const PALETTE = ['#0B57D0', '#146C2E', '#B3261E', '#9A6700', '#02638E', '#6E41E2', '#00838F']
+
+const UNIT_TOTAL: Record<string, number> = { 词: 3000, 页: 300, 分钟: 3000, 小时: 300, 次: 60, 组: 60, 篇: 100, 遍: 100 }
+
+function slotForTime(time: string): ScheduleSlot {
+  const h = Number(time.split(':')[0] || '0')
+  if (h < 12) return 'morning'
+  if (h < 18) return 'afternoon'
+  return 'evening'
 }
 
 function center(el: HTMLElement) {
@@ -99,23 +134,40 @@ function metaText(t: Task): string {
 }
 
 export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
-  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit } = useApp()
+  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit } = useApp()
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [focused, setFocused] = useState(false)
-  const [aiPanel, setAiPanel] = useState(false)
-  const [aiText, setAiText] = useState('')
-  const [parsedTasks, setParsedTasks] = useState<ParsedTask[]>([])
   const [aiLoading, setAiLoading] = useState(false)
+  const [command, setCommand] = useState<CommandResult | null>(null)
+  const [habitDraft, setHabitDraft] = useState<HabitCommandDraft | null>(null)
+  const [habitSlot, setHabitSlot] = useState<ScheduleSlot | null>(null)
+  const [habitTime, setHabitTime] = useState('')
+  const [habitDetail, setHabitDetail] = useState(false)
   const animatedCoins = useAnimatedNumber(coins)
 
   const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
   const todayDone = useMemo(() => sortTasks(tasks.filter((t) => !!t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === dayStr(new Date()))), [tasks])
 
-  const quickAdd = () => {
-    if (!input.trim()) return
-    addTask({ title: input.trim(), type: 'single', weekdays: [], parity: 'every', execTime: '', dayTimes: {}, deadline: dayStr(new Date()), quadrant: 'q2', coins: 10 })
-    setInput('')
+  const runCommand = async (raw?: string, force?: 'task' | 'habit' | 'schedule' | 'navigate') => {
+    const text = (raw ?? input).trim()
+    if (!text) return
+    setAiLoading(true)
+    setCommand(null)
+    try {
+      const r = await parseCommand(settings.deepseekKey, text, force)
+      setCommand(r)
+      if (r.intent === 'habit') {
+        setHabitDraft({ ...r.draft })
+        setHabitSlot(r.draft.slot ?? (r.draft.time ? slotForTime(r.draft.time) : null))
+        setHabitTime(r.draft.time ?? '')
+        setHabitDetail(false)
+      }
+    } catch {
+      setCommand({ intent: 'unknown', message: '没解析出来，请换一种说法' })
+    } finally {
+      setAiLoading(false)
+    }
   }
 
   const addFromEditor = (d: TaskDraft) => {
@@ -123,43 +175,38 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     setEditing(null)
   }
 
-  const runAi = async () => {
-    if (!input.trim()) {
-      setAiPanel((v) => !v)
-      return
-    }
-    setAiLoading(true)
-    setAiPanel(true)
-    try {
-      setParsedTasks(await parseOrSplitTasks(settings.deepseekKey, input.trim()))
-    } catch {
-      setParsedTasks([])
-    } finally {
-      setAiLoading(false)
-    }
-  }
-
-  const aiSplit = async () => {
-    if (!aiText.trim()) return
-    setAiLoading(true)
-    try {
-      setParsedTasks(await parseOrSplitTasks(settings.deepseekKey, aiText.trim()))
-    } catch {
-      setParsedTasks([])
-    } finally {
-      setAiLoading(false)
-    }
-  }
-
-  const addAll = () => {
-    parsedTasks.forEach((t) => addTask({ ...t, dayTimes: t.dayTimes || {} }))
-    setParsedTasks([])
+  const confirmTasks = (list: ParsedTask[]) => {
+    list.forEach((t) => addTask({ ...t, dayTimes: t.dayTimes || {} }))
+    setCommand(null)
     setInput('')
   }
 
-  const addOne = (t: ParsedTask) => {
-    addTask({ ...t, dayTimes: t.dayTimes || {} })
-    setParsedTasks((arr) => arr.filter((x) => x !== t))
+  const createHabit = () => {
+    if (!habitDraft || !habitDraft.name.trim()) return
+    const unit = habitDraft.unit || '次'
+    const normalValue = Math.max(1, habitDraft.normalValue || 1)
+    const fallbackValue = Math.max(1, habitDraft.fallbackValue || 1)
+    const habit = addHabit({
+      name: habitDraft.name.trim(),
+      wishes: habitDraft.wishes || [],
+      kind: 'quantifiable',
+      normalAction: `每天 ${normalValue} ${unit}`,
+      fallbackAction: habitDraft.fallbackAction || `保底 ${fallbackValue} ${unit}`,
+      unit,
+      totalTarget: habitDraft.totalTarget || UNIT_TOTAL[unit] || 60,
+      normalValue,
+      stepValue: Math.max(1, Math.min(normalValue, Math.round(normalValue / 3))),
+      anyAmountCounts: true,
+      fallbackValue,
+      normalCoins: habitDraft.normalCoins ?? 15,
+      fallbackCoins: habitDraft.fallbackCoins ?? 3,
+      color: PALETTE[habits.length % PALETTE.length],
+    })
+    const slot = habitSlot ?? (habitTime ? slotForTime(habitTime) : null)
+    if (slot) scheduleHabit(habit.id, slot, habitTime || undefined)
+    setCommand(null)
+    setHabitDraft(null)
+    setInput('')
   }
 
   const completeHabit = (scheduleId: string, mode: 'normal' | 'fallback', el: HTMLElement) => {
@@ -167,11 +214,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     completeScheduledHabit(scheduleId, mode, { x: r.left + r.width / 2, y: r.top + r.height / 2 })
   }
 
-  const iconBtn = (Icon: LucideIcon) => (
-    <span style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text)' }}>
-      <Icon size={22} strokeWidth={1.75} />
-    </span>
-  )
+  const canCreateHabit = !!habitDraft && !!habitDraft.name.trim() && !!habitDraft.normalValue && habitDraft.normalValue > 0 && !!habitDraft.fallbackValue && habitDraft.fallbackValue > 0
 
   return (
     <div className="page">
@@ -181,7 +224,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
           <Brand />
         </div>
 
-        {/* capsule input */}
+        {/* AI 指挥口 */}
         <div
           style={{
             marginTop: 24,
@@ -201,73 +244,141 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && quickAdd()}
-            placeholder="添加任务"
+            onKeyDown={(e) => { if (e.key === 'Enter') runCommand() }}
+            placeholder="告诉 AI 你想做什么…"
             style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', fontSize: 'var(--fs-input)', color: 'var(--text)', fontWeight: 400 }}
           />
-          <button onClick={() => setEditing(editing === 'single' ? null : 'single')} aria-label="日期与排期" style={{ background: 'none' }}>{iconBtn(Calendar)}</button>
-          <button onClick={() => setEditing(editing === 'periodic' ? null : 'periodic')} aria-label="周期设置" style={{ background: 'none' }}>{iconBtn(Repeat)}</button>
-          <button onClick={runAi} aria-label="AI 智能助手" style={{ background: 'none' }}>
+          <button onClick={() => runCommand()} aria-label="AI 识别" style={{ background: 'none' }}>
             <span style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary)' }}>
               <Sparkles size={22} strokeWidth={1.75} />
             </span>
           </button>
         </div>
 
+        {/* 示例提示 */}
+        <div className="flex flex-wrap gap-2" style={{ marginTop: 10 }}>
+          {EXAMPLE_HINTS.map((h) => (
+            <button key={h} className="chip" style={{ fontSize: 'var(--fs-label)' }} onClick={() => { setInput(h); runCommand(h) }}>{h}</button>
+          ))}
+        </div>
+
         {editing && <div style={{ marginTop: 12 }}><TaskEditor initialType={editing} onAdd={addFromEditor} onCancel={() => setEditing(null)} /></div>}
 
-        {/* AI 智能助手面板 */}
-        {aiPanel && (
+        {/* AI 结果面板 */}
+        {(aiLoading || command) && (
           <div className="card flex flex-col gap-3 p-4" style={{ marginTop: 12, background: 'var(--surface-high)', borderRadius: 20 }}>
-            {input.trim() ? (
-              aiLoading ? (
-                <p className="t-label" style={{ color: 'var(--text3)' }}>AI 正在解析拆解…</p>
-              ) : parsedTasks.length > 0 ? (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span className="t-label" style={{ color: 'var(--text2)' }}>AI 解析结果</span>
-                    <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={addAll}>全部加入今日待办</button>
-                  </div>
-                  {parsedTasks.map((t, i) => (
-                    <div key={i} className="task-card">
-                      <div className="min-w-0 flex-1">
-                        <span className="t-body" style={{ color: 'var(--text)' }}>{t.title}</span>
-                        <p className="t-label" style={{ color: 'var(--text3)' }}>
-                          {t.type === 'periodic' ? `周期 · 周${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}{t.deadline ? ` · ${t.deadline}` : ''} · {t.coins} 金币
-                        </p>
-                      </div>
-                      <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => addOne(t)}>+ 添加</button>
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <p className="t-label" style={{ color: 'var(--text3)' }}>未能解析出任务，请换一种描述。</p>
-              )
-            ) : (
+            {aiLoading ? (
+              <p className="t-label" style={{ color: 'var(--text3)' }}>AI 正在识别意图…</p>
+            ) : command ? (
               <>
-                <div className="flex items-center gap-2">
-                  <input className="capsule-input flex-1" placeholder="输入模糊目标，AI 自动拆成可执行小步骤…" value={aiText} onChange={(e) => setAiText(e.target.value)} />
-                  <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={aiSplit} disabled={aiLoading}>{aiLoading ? '…' : 'AI 拆解'}</button>
+                {/* 意图类型切换（判错一键切换，不用重打字） */}
+                <div className="flex flex-wrap gap-1.5">
+                  {INTENT_TABS.map((tab) => {
+                    const active = tab.intent === command.intent || (tab.intent === 'task' && command.intent === 'schedule')
+                    return (
+                      <button key={tab.intent} className="chip" style={active ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined} onClick={() => runCommand(undefined, tab.intent)}>
+                        {tab.label}
+                      </button>
+                    )
+                  })}
                 </div>
-                <div className="flex gap-2">
-                  <button className="chip flex-1" onClick={() => onNavigate('quotes')}>AI 定制励志故事</button>
-                  <button className="chip flex-1" onClick={() => onNavigate('quotes')}>打开金句与故事 →</button>
-                </div>
-                {parsedTasks.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    {parsedTasks.map((t, i) => (
+
+                {command.intent === 'unknown' && (
+                  <p className="t-label" style={{ color: 'var(--text2)' }}>{command.message}</p>
+                )}
+
+                {command.intent === 'navigate' && (
+                  <button className="chip self-start" style={{ background: 'var(--primary)', color: 'var(--primary-ink)', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => { onNavigate(command.target); setCommand(null); setInput('') }}>
+                    {NAV_LABELS[command.target] ?? '打开功能'} <ArrowRight size={15} strokeWidth={1.75} />
+                  </button>
+                )}
+
+                {command.intent === 'guide' && (
+                  <>
+                    <p className="t-label" style={{ color: 'var(--text2)' }}>{command.message}</p>
+                    <button className="chip self-start" style={{ background: 'var(--primary)', color: 'var(--primary-ink)', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => { onNavigate(command.target); setCommand(null); setInput('') }}>
+                      去应用监控里改 <ArrowRight size={15} strokeWidth={1.75} />
+                    </button>
+                  </>
+                )}
+
+                {(command.intent === 'task' || command.intent === 'schedule') && (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <span className="t-label" style={{ color: 'var(--text2)' }}>{command.intent === 'task' ? 'AI 解析结果（记任务）' : '一次性日程预览'}</span>
+                      <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => confirmTasks(command.tasks)}>确认创建</button>
+                    </div>
+                    {command.tasks.map((t, i) => (
                       <div key={i} className="task-card">
                         <div className="min-w-0 flex-1">
                           <span className="t-body" style={{ color: 'var(--text)' }}>{t.title}</span>
-                          <p className="t-label" style={{ color: 'var(--text3)' }}>{t.type === 'periodic' ? '周期' : '单次'}{t.execTime ? ` · ${t.execTime}` : ''} · {t.coins} 金币</p>
+                          <p className="t-label" style={{ color: 'var(--text3)' }}>
+                            {t.type === 'periodic' ? `周期 · 周${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}{t.deadline ? ` · ${t.deadline}` : ''} · {t.coins} 金币
+                          </p>
                         </div>
-                        <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => addOne(t)}>+ 添加</button>
                       </div>
                     ))}
+                    <button className="chip self-start" onClick={() => setEditing((v) => (v ? null : 'single'))}>详细编辑（手动精细排期）</button>
+                  </>
+                )}
+
+                {command.intent === 'habit' && habitDraft && (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between">
+                      <span className="t-card" style={{ color: 'var(--text)' }}>习惯预览</span>
+                      <span className="t-small" style={{ background: '#D3E3FD', color: '#0B57D0', borderRadius: 9999, padding: '1px 8px', fontWeight: 600 }}>建习惯</span>
+                    </div>
+
+                    <input className="capsule-input" value={habitDraft.name} placeholder="习惯名，如：背单词" onChange={(e) => setHabitDraft((d) => d && { ...d, name: e.target.value })} />
+
+                    <div className="flex flex-col gap-1">
+                      <span className="t-label" style={{ color: 'var(--text3)' }}>几点提醒你？</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {SLOT_OPTIONS.map((s) => (
+                          <button key={s.slot} className="chip" style={habitSlot === s.slot ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined} onClick={() => setHabitSlot(s.slot)}>{s.label}</button>
+                        ))}
+                        <input type="time" className="chip" value={habitTime} onChange={(e) => setHabitTime(e.target.value)} style={{ color: 'var(--text)' }} />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="t-label" style={{ color: 'var(--text3)' }}>每次做多少？</span>
+                      <input className="chip" style={{ width: 64, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.normalValue ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, normalValue: Number(e.target.value.replace(/\D/g, '')) })} placeholder="数量" />
+                      <input className="chip" style={{ width: 64, color: 'var(--text)' }} value={habitDraft.unit ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, unit: e.target.value })} placeholder="单位" />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="t-label" style={{ color: 'var(--text3)' }}>保底水准做多少？</span>
+                      <input className="chip" style={{ width: 64, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.fallbackValue ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, fallbackValue: Number(e.target.value.replace(/\D/g, '')) })} placeholder="保底" />
+                      <span className="t-small" style={{ color: 'var(--text3)' }}>例如：1 个 / 5 分钟</span>
+                    </div>
+
+                    <p className="t-small" style={{ color: 'var(--text3)' }}>提示：可以说「每天晚上 8 点，背 30 个单词，实在没空时背 5 个也算」</p>
+
+                    <div className="flex gap-2">
+                      <span className="t-small" style={{ background: '#E8F0FE', color: '#0B57D0', borderRadius: 9999, padding: '2px 10px' }}>正常 +{habitDraft.normalCoins ?? 15} 金币</span>
+                      <span className="t-small" style={{ background: '#F1F3F4', color: 'var(--text2)', borderRadius: 9999, padding: '2px 10px' }}>保底 +{habitDraft.fallbackCoins ?? 3} 金币</span>
+                    </div>
+
+                    {habitDetail && (
+                      <div className="flex flex-col gap-2">
+                        <input className="chip" placeholder="明确愿望（可选，多个用顿号分隔）" value={(habitDraft.wishes || []).join('、')} onChange={(e) => setHabitDraft((d) => d && { ...d, wishes: e.target.value ? e.target.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) : [] })} style={{ color: 'var(--text)' }} />
+                        <label className="flex items-center gap-2">
+                          <span className="t-label" style={{ color: 'var(--text3)' }}>目标总量</span>
+                          <input className="chip" style={{ width: 80, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.totalTarget ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, totalTarget: Number(e.target.value.replace(/\D/g, '')) })} placeholder="自动" />
+                        </label>
+                      </div>
+                    )}
+
+                    <div className="flex gap-2">
+                      <button className="chip flex-1" onClick={() => { setCommand(null); setHabitDraft(null); setInput('') }}>取消</button>
+                      <button className="chip" onClick={() => setHabitDetail((v) => !v)}>详细编辑</button>
+                      <button className="chip flex-1" disabled={!canCreateHabit} style={{ background: canCreateHabit ? 'var(--primary)' : 'var(--surface)', color: canCreateHabit ? 'var(--primary-ink)' : 'var(--text3)' }} onClick={createHabit}>确认创建</button>
+                    </div>
                   </div>
                 )}
               </>
-            )}
+            ) : null}
           </div>
         )}
 
