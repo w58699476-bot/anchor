@@ -21,8 +21,8 @@ import {
   Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { Task, ScheduleSlot, ScheduledHabit } from '../types'
-import { QUADRANTS } from '../data'
+import type { Task, ScheduleSlot, ScheduledHabit, Quote as QuoteType } from '../types'
+import { QUADRANTS, QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
 import { useApp } from '../store'
 import { Brand } from '../icons'
 import { TaskEditor, TaskDraft, deadlineLabel, effectiveTime, isDueToday, sortTasks, WEEKDAYS, dayStr } from './shared'
@@ -82,6 +82,19 @@ function weekdayPhrase(weekdays?: number[]): string {
   return '每周' + [...weekdays].sort((a, b) => a - b).map((w) => WEEKDAY_NAMES[w]).join('/')
 }
 
+function hashDate(s: string): number {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
+  return h
+}
+
+function dailyPick(pool: QuoteType[], seen: string[], date: string): QuoteType {
+  if (pool.length === 0) return { text: '继续走，火苗不会辜负你。', source: 'Anchor' }
+  const unseen = pool.filter((q) => !seen.includes(q.id || q.text))
+  const candidates = unseen.length > 0 ? unseen : pool
+  return candidates[hashDate(date) % candidates.length]
+}
+
 function center(el: HTMLElement) {
   const r = el.getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
@@ -137,7 +150,7 @@ function metaText(t: Task): string {
 }
 
 export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
-  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit, dayOverrides, addDayOverride } = useApp()
+  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit, dayOverrides, addDayOverride, seenQuoteIds, seenStoryIds } = useApp()
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [focused, setFocused] = useState(false)
@@ -167,11 +180,9 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     return movedHereToday('task', t.id)
   })), [tasks, dayOverrides, todayStr])
 
-  const todayDone = useMemo(() => sortTasks(tasks.filter((t) => {
-    const ov = overrideFor('task', t.id, todayStr)
-    if (ov && (ov.action === 'skip' || ov.action === 'move')) return false
-    return !!t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === todayStr
-  })), [tasks, dayOverrides, todayStr])
+  const dailyQuote = useMemo(() => dailyPick(QUOTE_LIBRARY, seenQuoteIds, todayStr), [seenQuoteIds, todayStr])
+  const dailyStory = useMemo(() => dailyPick(STORY_LIBRARY, seenStoryIds, todayStr), [seenStoryIds, todayStr])
+  const badgeCount = todayOpen.length + scheduledHabits.filter((sch) => habitDueToday(sch) && sch.completedDate !== todayStr).length
 
   const runCommand = async (raw?: string, force?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard') => {
     const text = (raw ?? input).trim()
@@ -391,12 +402,14 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
           </button>
         </div>
 
-        {/* 示例提示 */}
-        <div className="flex flex-wrap gap-2" style={{ marginTop: 10 }}>
-          {EXAMPLE_HINTS.map((h) => (
-            <button key={h} className="chip" style={{ fontSize: 'var(--fs-label)' }} onClick={() => { setInput(h); runCommand(h) }}>{h}</button>
-          ))}
-        </div>
+        {/* 示例提示（聚焦且输入为空时展开） */}
+        {focused && !input.trim() && (
+          <div className="flex flex-wrap gap-2" style={{ marginTop: 10 }}>
+            {EXAMPLE_HINTS.map((h) => (
+              <button key={h} className="chip" style={{ fontSize: 'var(--fs-label)' }} onClick={() => { setInput(h); runCommand(h) }}>{h}</button>
+            ))}
+          </div>
+        )}
 
         {editing && <div style={{ marginTop: 12 }}><TaskEditor initialType={editing} initialDraft={editingDraft ?? undefined} onAdd={addFromEditor} onCancel={() => { setEditing(null); setEditingDraft(null) }} /></div>}
 
@@ -574,10 +587,15 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
         <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
           <button
             onClick={() => onNavigate('calendar')}
-            style={{ height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
+            style={{ position: 'relative', height: 56, borderRadius: 28, background: 'var(--surface)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, color: 'var(--text)', fontSize: 'var(--fs-body)', fontWeight: 500, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
           >
             <CalendarDays size={18} strokeWidth={1.75} />
             <span>日程</span>
+            {badgeCount > 0 && (
+              <span style={{ position: 'absolute', top: 6, right: 8, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 8, background: '#B3261E', color: '#fff', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>
+                {badgeCount > 99 ? '99+' : badgeCount}
+              </span>
+            )}
           </button>
           <button
             onClick={() => onNavigate('study')}
@@ -602,126 +620,18 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
           </button>
         </div>
 
-        {/* 今日习惯日程 */}
-        {scheduledHabits.length > 0 && (
-          <div style={{ marginTop: 24 }}>
-            <div className="flex items-center justify-between">
-              <h2 className="t-section" style={{ color: 'var(--text2)' }}>今日习惯日程</h2>
-              <button className="chip" onClick={() => onNavigate('schedule')} style={{ fontSize: 'var(--fs-label)' }}>排期管理 →</button>
-            </div>
-            <div className="flex flex-col gap-2" style={{ marginTop: 12 }}>
-              {(['morning', 'afternoon', 'evening'] as const).map((slot) => {
-                const items = scheduledHabits.filter((x) => x.slot === slot).sort((a, b) => a.order - b.order)
-                if (items.length === 0) return null
-                const label = slot === 'morning' ? '早晨' : slot === 'afternoon' ? '下午' : '晚上'
-                return (
-                  <div key={slot}>
-                    <span className="t-label" style={{ color: 'var(--text3)' }}>{label}</span>
-                    {items.map((sch) => {
-                      const h = habits.find((x) => x.id === sch.habitId)
-                      if (!h) return null
-                      if (!habitDueToday(sch)) return null
-                      const done = sch.completedDate === dayStr(new Date())
-                      return (
-                        <div key={sch.id} className="task-card" style={{ opacity: done ? 0.6 : 1 }}>
-                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: h.color, flexShrink: 0 }} />
-                          <div className="min-w-0 flex-1">
-                            <span className="t-body" style={{ color: 'var(--text)', textDecoration: done ? 'line-through' : 'none', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-                              {h.name}{sch.timeTag ? ` · ${sch.timeTag}` : ''}
-                            </span>
-                            {h.wishes[0] && <p className="t-small" style={{ color: 'var(--text3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.wishes[0]}</p>}
-                            <p className="t-small tabular" style={{ color: 'var(--text3)' }}>{sch.stepProgress || 0}/{h.normalValue}</p>
-                          </div>
-                          {done ? (
-                            <button className="chip" style={{ padding: '4px 10px', flexShrink: 0 }} onClick={() => undoScheduledHabit(sch.id)}>回退</button>
-                          ) : (
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <RingButton
-                                progress={(sch.stepProgress || 0) / Math.max(1, h.normalValue)}
-                                label={`+${h.stepValue || h.normalValue}`}
-                                color={h.color}
-                                done={false}
-                                onClick={(el) => { const r = el.getBoundingClientRect(); stepScheduledHabit(sch.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 }) }}
-                              />
-                              {(sch.stepProgress || 0) > 0 && (
-                                <button className="chip" style={{ padding: '4px 8px' }} onClick={() => undoStepScheduledHabit(sch.id)} aria-label="回退一格">
-                                  <Minus size={15} strokeWidth={1.75} />
-                                </button>
-                              )}
-                              {(sch.stepProgress || 0) > 0 && (
-                                <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => completeHabit(sch.id, 'fallback', e.currentTarget)}>保底</button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
+        {/* 每日金句 */}
+        <div className="card flex flex-col gap-2 p-5" style={{ marginTop: 14, background: 'var(--surface-high)', cursor: 'pointer' }} onClick={() => onNavigate('quotes')}>
+          <span className="t-label" style={{ color: 'var(--text3)' }}>每日金句</span>
+          <p className="t-body" style={{ color: 'var(--text)', lineHeight: 1.6 }}>“{dailyQuote.text}”</p>
+          <p className="t-small" style={{ color: 'var(--text3)' }}>—— {dailyQuote.source}</p>
+        </div>
 
-        {/* today list */}
-        <h2 className="t-section" style={{ color: 'var(--text2)', marginTop: 24 }}>今日推荐</h2>
-        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {todayOpen.length === 0 && todayDone.length === 0 ? (
-            <div className="card flex flex-col items-center gap-2 p-8" style={{ background: 'var(--surface-high)' }}>
-              <Sun size={26} strokeWidth={1.75} style={{ color: 'var(--text3)' }} />
-              <p className="t-body" style={{ color: 'var(--text2)' }}>今天没有待办，先添加一个小切片吧。</p>
-            </div>
-          ) : (
-            <>
-              {todayOpen.map((t) => {
-                const dl = deadlineLabel(t.deadline)
-                const meta = metaText(t)
-                return (
-                  <div
-                    key={t.id}
-                    className="task-card"
-                    onClick={(e) => completeTask(t.id, center(e.currentTarget))}
-                    role="button"
-                  >
-                    <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
-                    <div className="min-w-0 flex-1">
-                      <div className="t-card" style={{ color: 'var(--text)' }}>{t.title}</div>
-                      <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                        {meta && <span>{meta}</span>}
-                        <Coins size={13} strokeWidth={1.75} />
-                        <span className="tabular">{t.coins}</span>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {dl.text && (
-                        <span className="t-small" style={{ background: '#FCE8E6', color: '#B3261E', borderRadius: 9999, padding: '3px 10px', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                          {dl.text}
-                        </span>
-                      )}
-                      <span style={{ width: 22, height: 22, borderRadius: '50%', border: '1.8px solid #747775', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }} />
-                    </div>
-                  </div>
-                )
-              })}
-              {todayDone.map((t) => (
-                <div key={t.id} className="task-card" style={{ opacity: 0.65 }}>
-                  <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
-                  <div className="min-w-0 flex-1">
-                    <div className="t-card" style={{ color: 'var(--text)', textDecoration: 'line-through' }}>{t.title}</div>
-                    <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                      <Coins size={13} strokeWidth={1.75} />
-                      <span className="tabular">{t.coins}</span>
-                      <span className="t-small" style={{ color: '#137333' }}>已完成</span>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span style={{ width: 22, height: 22, borderRadius: '50%', background: 'var(--primary)', color: 'var(--primary-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Check size={14} strokeWidth={2.5} /></span>
-                    <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); undoTask(t.id) }}>回退</button>
-                  </div>
-                </div>
-              ))}
-            </>
-          )}
+        {/* 每日小故事 */}
+        <div className="card flex flex-col gap-2 p-5" style={{ marginTop: 12, background: 'var(--surface-high)', cursor: 'pointer' }} onClick={() => onNavigate('quotes')}>
+          <span className="t-label" style={{ color: 'var(--text3)' }}>每日小故事</span>
+          <p className="t-card" style={{ color: 'var(--text)', fontWeight: 700 }}>{dailyStory.title}</p>
+          <p className="t-body" style={{ color: 'var(--text)', lineHeight: 1.6, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } as React.CSSProperties}>{dailyStory.text}</p>
         </div>
       </div>
     </div>
