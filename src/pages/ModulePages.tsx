@@ -5,6 +5,8 @@ import { Sparkles, X } from 'lucide-react'
 import { useApp } from '../store'
 import { generateCustomInspiration } from '../ai'
 import { useEcho } from '../useEcho'
+import { useLongPress } from '../useLongPress'
+import { LongPressMenu } from '../components/LongPressMenu'
 import { LiquidCapsule } from '../views/LiquidCapsule'
 import { PageShell } from './shared'
 
@@ -201,8 +203,12 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
 
 /* ---------- 备忘录 ---------- */
 export function MemosPage({ onBack }: { onBack: () => void }) {
-  const { memos, addMemo, removeMemo } = useApp()
+  const { memos, addMemo, removeMemo, updateMemo } = useApp()
   const [memo, setMemo] = useState('')
+  const [menu, setMenu] = useState<null | { id: string; text: string }>(null)
+  const [editMemo, setEditMemo] = useState<string | null>(null)
+  const [editText, setEditText] = useState('')
+  const lp = useLongPress<{ id: string; text: string }>((m) => setMenu(m))
   return (
     <PageShell title="备忘录" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
@@ -212,14 +218,34 @@ export function MemosPage({ onBack }: { onBack: () => void }) {
         </div>
         <div className="flex flex-col gap-2">
           {memos.map((m) => (
-            <div key={m.id} className="task-card">
-              <span className="t-body flex-1 min-w-0" style={{ color: 'var(--text)' }}>{m.text}</span>
-              <span className="t-label tabular" style={{ color: 'var(--text3)' }}>{new Date(m.at).toLocaleDateString('zh-CN')}</span>
-              <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeMemo(m.id)}><X size={16} strokeWidth={1.75} /></button>
+            <div key={m.id} className="task-card" onPointerDown={() => lp.start({ id: m.id, text: m.text })} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+              {editMemo === m.id ? (
+                <>
+                  <input className="chip flex-1" value={editText} onChange={(e) => setEditText(e.target.value)} style={{ color: 'var(--text)' }} autoFocus />
+                  <button className="chip" onClick={() => { updateMemo(m.id, editText); setEditMemo(null) }}>保存</button>
+                  <button className="chip" onClick={() => setEditMemo(null)}>取消</button>
+                </>
+              ) : (
+                <>
+                  <span className="t-body flex-1 min-w-0" style={{ color: 'var(--text)' }}>{m.text}</span>
+                  <span className="t-label tabular" style={{ color: 'var(--text3)' }}>{new Date(m.at).toLocaleDateString('zh-CN')}</span>
+                  <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeMemo(m.id)}><X size={16} strokeWidth={1.75} /></button>
+                </>
+              )}
             </div>
           ))}
         </div>
       </div>
+      {menu && (
+        <LongPressMenu
+          title={menu.text}
+          onClose={() => setMenu(null)}
+          actions={[
+            { label: '编辑', onClick: () => { setEditMemo(menu.id); setEditText(menu.text) } },
+            { label: '删除', danger: true, confirm: true, onClick: () => removeMemo(menu.id) },
+          ]}
+        />
+      )}
     </PageShell>
   )
 }

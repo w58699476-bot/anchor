@@ -295,6 +295,7 @@ interface AppContextValue {
 
   addMemo: (text: string) => void
   removeMemo: (id: string) => void
+  updateMemo: (id: string, text: string) => void
   addDiary: (text: string, mood: string) => void
   removeDiary: (id: string) => void
   saveQuote: (q: Quote) => void
@@ -305,6 +306,7 @@ interface AppContextValue {
   completeBoredom: (actionId: string, from: { x: number; y: number }) => void
   addWish: (name: string, cost: number) => void
   redeemWish: (id: string) => void
+  removeWish: (id: string) => void
   spendCoins: (amount: number) => boolean
 
   addMonitoredApp: (name: string, packageName: string, dailyLimitMinutes: number, iconUrl?: string) => void
@@ -580,6 +582,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({ ...s, memos: [{ id: uid(), text: text.trim(), at: Date.now() }, ...s.memos] }))
   }
   const removeMemo = (id: string) => setState((s) => ({ ...s, memos: s.memos.filter((m) => m.id !== id) }))
+  const updateMemo = (id: string, text: string) => setState((s) => ({ ...s, memos: s.memos.map((m) => (m.id === id ? { ...m, text } : m)) }))
 
   const addDiary = (text: string, mood: string) => {
     if (!text.trim()) return
@@ -652,6 +655,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState((s) => ({ ...s, coins: s.coins - w.cost, wishes: s.wishes.map((x) => (x.id === id ? { ...x, redeemed: true } : x)) }))
     haptic()
   }
+  const removeWish = (id: string) => setState((s) => ({ ...s, wishes: s.wishes.filter((w) => w.id !== id) }))
 
   const spendCoins = (amount: number): boolean => {
     if (amount <= 0) return false
@@ -1059,10 +1063,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveHarvest,
     addMemo,
     removeMemo,
+    updateMemo,
     addDiary,
     removeDiary,
     addWish,
     redeemWish,
+    removeWish,
     spendCoins,
     saveQuote,
     removeQuote,

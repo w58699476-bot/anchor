@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { Coins, Gamepad2, ShoppingBag } from 'lucide-react'
 import { useApp, effectiveLimitMinutes } from '../store'
 import { AppAvatar } from '../components/AppAvatar'
+import { useLongPress } from '../useLongPress'
+import { LongPressMenu } from '../components/LongPressMenu'
 import { PageShell } from './shared'
 
 function countdownToMidnight(): string {
@@ -21,11 +23,13 @@ const REDEEM_OPTIONS = [
 ]
 
 export function BankPage({ onBack }: { onBack: () => void }) {
-  const { coins, wishes, addWish, redeemWish, monitoredApps, grantTodayBonusById, spendCoins } = useApp()
+  const { coins, wishes, addWish, redeemWish, removeWish, monitoredApps, grantTodayBonusById, spendCoins } = useApp()
   const [name, setName] = useState('')
   const [cost, setCost] = useState('50')
   const [countdown, setCountdown] = useState(countdownToMidnight())
   const [tab, setTab] = useState<'shop' | 'fun'>('shop')
+  const [menu, setMenu] = useState<null | { id: string; name: string }>(null)
+  const lp = useLongPress<{ id: string; name: string }>((w) => setMenu(w))
 
   useEffect(() => {
     const id = window.setInterval(() => setCountdown(countdownToMidnight()), 1000)
@@ -68,7 +72,7 @@ export function BankPage({ onBack }: { onBack: () => void }) {
             </div>
             <div className="flex flex-col gap-2">
               {wishes.map((w) => (
-                <div key={w.id} className="task-card">
+                <div key={w.id} className="task-card" onPointerDown={() => lp.start({ id: w.id, name: w.name })} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
                   <span className="t-body flex-1 min-w-0" style={{ textDecoration: w.redeemed ? 'line-through' : 'none', opacity: w.redeemed ? 0.55 : 1 }}>{w.name}</span>
                   <span className="t-label tabular" style={{ color: '#E8A33D', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>{w.cost} <Coins size={14} strokeWidth={1.75} /></span>
                   <button
@@ -124,6 +128,14 @@ export function BankPage({ onBack }: { onBack: () => void }) {
           </div>
         )}
       </div>
+
+      {menu && (
+        <LongPressMenu
+          title={menu.name}
+          onClose={() => setMenu(null)}
+          actions={[{ label: '删除', danger: true, confirm: true, onClick: () => removeWish(menu.id) }]}
+        />
+      )}
     </PageShell>
   )
 }

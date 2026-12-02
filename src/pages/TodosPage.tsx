@@ -5,6 +5,8 @@ import { useApp } from '../store'
 import { PageShell, TaskEditor, deadlineLabel, isTaskDoneToday, sortTasks, WEEKDAYS, dayStr } from './shared'
 import type { TaskDraft } from './shared'
 import type { Task } from '../types'
+import { useLongPress } from '../useLongPress'
+import { LongPressMenu } from '../components/LongPressMenu'
 
 function center(el: HTMLElement) {
   const r = el.getBoundingClientRect()
@@ -12,8 +14,11 @@ function center(el: HTMLElement) {
 }
 
 export function TodosPage({ onBack }: { onBack: () => void }) {
-  const { tasks, completeTask, undoTask, removeTask, addTask } = useApp()
+  const { tasks, completeTask, undoTask, removeTask, addTask, updateTask } = useApp()
   const [editing, setEditing] = useState(false)
+  const [menu, setMenu] = useState<null | { task: Task }>(null)
+  const [editTask, setEditTask] = useState<Task | null>(null)
+  const lp = useLongPress<Task>((t) => setMenu({ task: t }))
   const sorted = sortTasks(tasks)
   const periodic = sorted.filter((t) => t.type === 'periodic')
   const single = sorted.filter((t) => t.type === 'single')
@@ -33,6 +38,9 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
         key={t.id}
         className={`task-card ${dl.urgent && !done ? 'breathe-urgent' : ''}`}
         onClick={(e) => (done ? undoTask(t.id) : completeTask(t.id, center(e.currentTarget)))}
+        onPointerDown={() => lp.start(t)}
+        onPointerUp={lp.cancel}
+        onPointerLeave={lp.cancel}
         role="button"
       >
         <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
@@ -77,6 +85,23 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
           )}
         </div>
       </div>
+
+      {menu && (
+        <LongPressMenu
+          title={menu.task.title}
+          onClose={() => setMenu(null)}
+          actions={[
+            { label: '编辑', onClick: () => setEditTask(menu.task) },
+            { label: '删除', danger: true, confirm: true, onClick: () => removeTask(menu.task.id) },
+          ]}
+        />
+      )}
+
+      {editTask && (
+        <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', overflowY: 'auto', padding: 16 }}>
+          <TaskEditor initialType="single" initialDraft={editTask} onAdd={(d) => { updateTask(editTask.id, d); setEditTask(null) }} onCancel={() => setEditTask(null)} />
+        </div>
+      )}
     </PageShell>
   )
 }
