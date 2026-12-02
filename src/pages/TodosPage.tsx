@@ -2,8 +2,9 @@ import React, { useState } from 'react'
 import { Check, Coins, X } from 'lucide-react'
 import { QUADRANTS } from '../data'
 import { useApp } from '../store'
-import { PageShell, TaskEditor, deadlineLabel, isTaskDoneToday, sortTasks, WEEKDAYS } from './shared'
+import { PageShell, TaskEditor, deadlineLabel, isTaskDoneToday, sortTasks, WEEKDAYS, dayStr } from './shared'
 import type { TaskDraft } from './shared'
+import type { Task } from '../types'
 
 function center(el: HTMLElement) {
   const r = el.getBoundingClientRect()
@@ -14,10 +15,42 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
   const { tasks, completeTask, undoTask, removeTask, addTask } = useApp()
   const [editing, setEditing] = useState(false)
   const sorted = sortTasks(tasks)
+  const periodic = sorted.filter((t) => t.type === 'periodic')
+  const single = sorted.filter((t) => t.type === 'single')
+  const today = dayStr(new Date())
 
   const addFromEditor = (d: TaskDraft) => {
     addTask(d)
     setEditing(false)
+  }
+
+  const renderTask = (t: Task) => {
+    const dl = deadlineLabel(t.deadline)
+    const done = isTaskDoneToday(t, new Date())
+    const overdue = t.type === 'single' && !!t.deadline && t.deadline < today && !done
+    return (
+      <div
+        key={t.id}
+        className={`task-card ${dl.urgent && !done ? 'breathe-urgent' : ''}`}
+        onClick={(e) => (done ? undoTask(t.id) : completeTask(t.id, center(e.currentTarget)))}
+        role="button"
+      >
+        <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
+        <div className="min-w-0 flex-1">
+          <div className="t-card" style={{ textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.55 : 1 }}>{t.title}</div>
+          <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+            <span>{t.type === 'periodic' ? `周期 · ${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}</span>
+            {overdue && <span className="t-small" style={{ color: '#B3261E', fontWeight: 600 }}>已逾期</span>}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {dl.text && <span className="t-label tabular" style={{ color: dl.urgent ? '#D9604A' : 'var(--text3)', fontWeight: dl.urgent ? 700 : 500 }}>{dl.text}</span>}
+          <span style={{ width: 26, height: 26, borderRadius: '50%', border: '2px solid', borderColor: done ? 'var(--primary)' : 'var(--border)', background: done ? 'var(--primary)' : 'transparent', color: done ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{done && <Check size={14} strokeWidth={2.5} />}</span>
+          {done && <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); undoTask(t.id) }}>回退</button>}
+          <button className="t-body" style={{ color: 'var(--text3)' }} onClick={(e) => { e.stopPropagation(); removeTask(t.id) }}><X size={16} strokeWidth={1.75} /></button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -30,34 +63,18 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
         {editing && <TaskEditor onAdd={addFromEditor} onCancel={() => setEditing(false)} />}
 
         <div className="flex flex-col gap-2">
-          {sorted.map((t) => {
-            const dl = deadlineLabel(t.deadline)
-            const done = isTaskDoneToday(t, new Date())
-            return (
-              <div
-                key={t.id}
-                className={`task-card ${dl.urgent && !done ? 'breathe-urgent' : ''}`}
-                onClick={(e) => (done ? undoTask(t.id) : completeTask(t.id, center(e.currentTarget)))}
-                role="button"
-              >
-                <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
-                <div className="min-w-0 flex-1">
-                  <div className="t-card" style={{ textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.55 : 1 }}>{t.title}</div>
-                  <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                    <span>{t.type === 'periodic' ? `周期 · ${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}</span>
-                    <Coins size={13} strokeWidth={1.75} />
-                    <span className="tabular">{t.coins}</span>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {dl.text && <span className="t-label tabular" style={{ color: dl.urgent ? '#D9604A' : 'var(--text3)', fontWeight: dl.urgent ? 700 : 500 }}>{dl.text}</span>}
-                  <span style={{ width: 26, height: 26, borderRadius: '50%', border: '2px solid', borderColor: done ? 'var(--primary)' : 'var(--border)', background: done ? 'var(--primary)' : 'transparent', color: done ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{done && <Check size={14} strokeWidth={2.5} />}</span>
-                  {done && <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); undoTask(t.id) }}>回退</button>}
-                  <button className="t-body" style={{ color: 'var(--text3)' }} onClick={(e) => { e.stopPropagation(); removeTask(t.id) }}><X size={16} strokeWidth={1.75} /></button>
-                </div>
-              </div>
-            )
-          })}
+          {periodic.length > 0 && (
+            <>
+              <span className="t-label" style={{ color: 'var(--text2)' }}>每天的</span>
+              {periodic.map(renderTask)}
+            </>
+          )}
+          {single.length > 0 && (
+            <>
+              <span className="t-label" style={{ color: 'var(--text2)' }}>一次性的</span>
+              {single.map(renderTask)}
+            </>
+          )}
         </div>
       </div>
     </PageShell>

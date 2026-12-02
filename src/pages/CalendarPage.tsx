@@ -120,6 +120,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   const todayStr = dayStr(new Date())
 
   const itemsOf = (d: Date) => itemsByDate.get(dayStr(d)) ?? []
+  const isDailyItem = (it: CalItem): boolean => it.kind === 'habit' || tasks.find((x) => x.id === it.id)?.type === 'periodic'
 
   const shift = (dir: number) => {
     if (view === 'month') setCursor((c) => new Date(c.getFullYear(), c.getMonth() + dir, 1))
@@ -311,7 +312,20 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
               {itemsOf(selected).length === 0 ? (
                 <p className="t-label" style={{ color: 'var(--text3)', padding: '12px 0' }}>这一天没有安排。</p>
               ) : (
-                itemsOf(selected).map((it, i) => renderItem(it, i, dayStr(selected) === todayStr))
+                <>
+                  {itemsOf(selected).filter(isDailyItem).length > 0 && (
+                    <>
+                      <span className="t-label" style={{ color: 'var(--text2)' }}>每天的</span>
+                      {itemsOf(selected).filter(isDailyItem).map((it, i) => renderItem(it, i, dayStr(selected) === todayStr))}
+                    </>
+                  )}
+                  {itemsOf(selected).filter((it) => !isDailyItem(it)).length > 0 && (
+                    <>
+                      <span className="t-label" style={{ color: 'var(--text2)' }}>一次性的</span>
+                      {itemsOf(selected).filter((it) => !isDailyItem(it)).map((it, i) => renderItem(it, i, dayStr(selected) === todayStr))}
+                    </>
+                  )}
+                </>
               )}
             </div>
           </>
