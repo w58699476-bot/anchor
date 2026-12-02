@@ -63,6 +63,7 @@ export interface DockItem {
   url: string
   glyph: string
   packageName?: string
+  icon?: string
 }
 
 export interface Quote {
