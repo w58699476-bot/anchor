@@ -1,4 +1,4 @@
-import type { HabitKind, Quote, ScheduleSlot } from './types'
+import type { HabitCard, HabitKind, Quote, ScheduleSlot, ScheduledHabit, Task } from './types'
 import { QUOTE_LIBRARY, STORY_LIBRARY } from './data'
 
 export async function generateEncouragement(key: string, prompt: string): Promise<string> {
@@ -377,9 +377,18 @@ export interface HabitCommandDraft {
   questions: HabitQuestion[]
 }
 
+export interface ScheduleOverride {
+  kind: 'task' | 'habit'
+  refId: string
+  title: string
+  date: string // 'YYYY-MM-DD' 原排期日
+  action: 'skip' | 'move'
+  toDate?: string
+}
+
 export type CommandResult =
   | { intent: 'task'; tasks: ParsedTask[]; local?: boolean }
-  | { intent: 'schedule'; tasks: ParsedTask[]; local?: boolean }
+  | { intent: 'schedule'; tasks: ParsedTask[]; local?: boolean; override?: ScheduleOverride }
   | { intent: 'habit'; draft: HabitCommandDraft; local?: boolean }
   | { intent: 'navigate'; target: string }
   | { intent: 'guard'; message: string; target: string }
@@ -533,7 +542,57 @@ async function deepseekHabitDraft(key: string, text: string): Promise<HabitComma
  * forceIntent 用于用户手动切换意图类型（判错时一键切换，不用重打字）。
  * 无 Key 或网络失败时回退本地规则；解析不了返回 unknown（不编造）。
  */
-export async function parseCommand(key: string, text: string, forceIntent?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard'): Promise<CommandResult> {
+interface ScheduleContext {
+  tasks: Task[]
+  habits: HabitCard[]
+  scheduledHabits: ScheduledHabit[]
+}
+
+function parseDateRef(s: string, now: Date): string | undefined {
+  const dl = s.match(/(今天|明天|后天)/)
+  if (dl) {
+    const off = dl[1] === '今天' ? 0 : dl[1] === '明天' ? 1 : 2
+    return dateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + off))
+  }
+  const m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`
+  return undefined
+}
+
+function localScheduleOverride(text: string, ctx: ScheduleContext): ScheduleOverride | null {
+  const t = text.trim()
+  const isSkip = /跳过|不做|取消|停一天|休息一天/.test(t)
+  const isMove = /改到|挪到|移到|调到|换到|改期|延后到|提前到/.test(t)
+  if (!isSkip && !isMove) return null
+
+  let kind: 'task' | 'habit' | null = null
+  let refId = ''
+  let title = ''
+  for (const task of ctx.tasks) {
+    if (t.includes(task.title)) { kind = 'task'; refId = task.id; title = task.title; break }
+  }
+  if (!kind) {
+    for (const h of ctx.habits) {
+      if (t.includes(h.name)) { kind = 'habit'; refId = h.id; title = h.name; break }
+    }
+  }
+  if (!kind) return null
+
+  const now = new Date()
+  if (isMove) {
+    const parts = t.split(/改到|挪到|移到|调到|换到|改期到|延后到|提前到/)
+    const before = parts[0] || ''
+    const after = parts[1] || ''
+    const date = parseDateRef(before, now) ?? dateStr(now)
+    const toDate = parseDateRef(after, now)
+    if (!toDate) return null
+    return { kind, refId, title, date, action: 'move', toDate }
+  }
+  const date = parseDateRef(t, now) ?? dateStr(now)
+  return { kind, refId, title, date, action: 'skip' }
+}
+
+export async function parseCommand(key: string, text: string, forceIntent?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard', context?: ScheduleContext): Promise<CommandResult> {
   const t = text.trim()
   // 无意义字符（乱打的符号）直接判 unknown，与在线路径口径一致
   if (!t || !/[一-龥a-zA-Z0-9]/.test(t)) return { intent: 'unknown', message: '没解析出来，请换一种说法' }
@@ -552,6 +611,8 @@ export async function parseCommand(key: string, text: string, forceIntent?: 'tas
       return { intent: 'habit', draft: { ...d, questions: buildQuestions(d) }, local }
     }
     case 'schedule': {
+      const ov = context ? localScheduleOverride(t, context) : null
+      if (ov) return { intent: 'schedule', tasks: [], override: ov, local }
       const tasks = await parseOrSplitTasks(key, t)
       // 排日程统一按一次性任务预览与落库，periodic 一律转 single
       const singles = tasks.map((task) => ({ ...task, type: 'single' as const, weekdays: [], parity: 'every' as const }))

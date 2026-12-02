@@ -55,6 +55,8 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
   const [selected, setSelected] = useState(() => new Date())
   const [adjust, setAdjust] = useState<null | { kind: 'task' | 'habit'; refId: string; naturalDate: string; title: string; isSingle: boolean }>(null)
   const [moveTo, setMoveTo] = useState('')
+  const [drag, setDrag] = useState<null | { item: CalItem; x: number; y: number; active: boolean }>(null)
+  const [overDate, setOverDate] = useState<string | null>(null)
 
   const habitById = (id: string) => habits.find((h) => h.id === id)
 
@@ -81,7 +83,7 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
     }
     for (const t of tasks) {
       const ov = dayOverrides.find((o) => o.kind === 'task' && o.refId === t.id && o.action === 'move' && o.toDate === d)
-      if (ov) push({ kind: 'task', id: t.id, title: t.title, time: effectiveTime(t, date), done: taskDone(t, d), naturalDate: ov.date })
+      if (ov) push({ kind: 'task', id: t.id, title: t.title, time: effectiveTime(t, new Date(ov.date + 'T00:00:00')), done: taskDone(t, d), naturalDate: ov.date })
     }
     for (const sch of scheduledHabits) {
       const h = habitById(sch.habitId)
@@ -135,11 +137,49 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
   const hasOverride = (kind: 'task' | 'habit', refId: string, date: string) =>
     dayOverrides.some((o) => o.kind === kind && o.refId === refId && o.date === date)
 
-  const renderItem = (it: CalItem, idx: number, isToday: boolean) => {
+  const startItemDrag = (it: CalItem, e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return
+    setDrag({ item: it, x: e.clientX, y: e.clientY, active: false })
+  }
+
+  const moveItemDrag = (e: React.PointerEvent) => {
+    if (!drag) return
+    const dx = e.clientX - drag.x
+    const dy = e.clientY - drag.y
+    if (!drag.active && Math.hypot(dx, dy) < 8) return
+    if (!drag.active) setDrag({ ...drag, active: true })
+    setDrag({ ...drag, active: true, x: e.clientX, y: e.clientY })
+    const el = document.elementFromPoint(e.clientX, e.clientY)
+    const col = el?.closest?.('[data-date]') as HTMLElement | null
+    setOverDate(col?.getAttribute('data-date') ?? null)
+  }
+
+  const endItemDrag = () => {
+    if (drag?.active && overDate) dropItem(drag.item, overDate)
+    setDrag(null)
+    setOverDate(null)
+  }
+
+  const dropItem = (it: CalItem, targetDate: string) => {
+    if (it.kind === 'task') {
+      const t = tasks.find((x) => x.id === it.id)
+      if (t?.type === 'single') {
+        updateTask(it.id, { deadline: targetDate })
+        return
+      }
+      if (targetDate === it.naturalDate) clearDayOverride('task', it.id, it.naturalDate)
+      else addDayOverride({ kind: 'task', refId: it.id, date: it.naturalDate, action: 'move', toDate: targetDate })
+    } else {
+      if (targetDate === it.naturalDate) clearDayOverride('habit', it.id, it.naturalDate)
+      else addDayOverride({ kind: 'habit', refId: it.id, date: it.naturalDate, action: 'move', toDate: targetDate })
+    }
+  }
+
+  const renderItem = (it: CalItem, idx: number, isToday: boolean, onDragStart?: (it: CalItem, e: React.PointerEvent) => void) => {
     return (
       <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '8px 10px', opacity: it.done ? 0.55 : 1 }}>
         <span style={{ width: 7, height: 7, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', flexShrink: 0 }} />
-        <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
+        <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} onPointerDown={onDragStart ? (e) => onDragStart(it, e) : undefined} style={{ cursor: isToday ? 'default' : 'pointer', touchAction: onDragStart ? 'none' : undefined }}>
           <span className="t-body" style={{ color: 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {it.title}
           </span>
@@ -250,19 +290,19 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
 
         {/* 周视图 */}
         {view === 'week' && (
-          <div className="grid grid-cols-7" style={{ gap: 4 }}>
+          <div className="grid grid-cols-7" style={{ gap: 4 }} onPointerMove={moveItemDrag} onPointerUp={endItemDrag} onPointerCancel={endItemDrag}>
             {weekDays(cursor).map((d) => {
               const ds = dayStr(d)
               const isToday = ds === todayStr
               const items = itemsOf(d)
               return (
-                <div key={ds} style={{ minWidth: 0 }}>
+                <div key={ds} data-date={ds} style={{ minWidth: 0, outline: overDate === ds ? '2px solid var(--primary)' : 'none', borderRadius: 8 }}>
                   <div style={{ textAlign: 'center', padding: '6px 0', background: isToday ? '#E8F0FE' : 'var(--surface)', borderRadius: 10, marginBottom: 6 }}>
                     <span className="t-small" style={{ color: 'var(--text3)', display: 'block' }}>周{WEEKDAYS[d.getDay()]}</span>
                     <span className="tabular" style={{ fontSize: 15, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
                   </div>
                   <div className="flex flex-col gap-1">
-                    {items.map((it, i) => renderItem(it, i, isToday))}
+                    {items.map((it, i) => renderItem(it, i, isToday, startItemDrag))}
                   </div>
                 </div>
               )
@@ -332,6 +372,13 @@ export function CalendarPage({ onBack }: { onBack: () => void }) {
             )}
             <button className="chip" onClick={() => setAdjust(null)}>取消</button>
           </div>
+        </div>
+      )}
+
+      {/* 拖动跟手卡片 */}
+      {drag?.active && (
+        <div className="pointer-events-none" style={{ position: 'fixed', left: drag.x + 12, top: drag.y + 12, zIndex: 90, transform: 'translate(-50%, -50%)', background: 'var(--canvas)', border: '1px solid var(--primary)', borderRadius: 12, padding: '8px 14px', boxShadow: '0 4px 16px rgba(0,0,0,0.16)', opacity: 0.9 }}>
+          <span className="t-body" style={{ color: 'var(--text)', whiteSpace: 'nowrap' }}>{drag.item.title}</span>
         </div>
       )}
     </div>

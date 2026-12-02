@@ -21,7 +21,7 @@ import {
   Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { Task, ScheduleSlot } from '../types'
+import type { Task, ScheduleSlot, ScheduledHabit } from '../types'
 import { QUADRANTS } from '../data'
 import { useApp } from '../store'
 import { Brand } from '../icons'
@@ -137,7 +137,7 @@ function metaText(t: Task): string {
 }
 
 export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
-  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit } = useApp()
+  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit, dayOverrides, addDayOverride } = useApp()
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [focused, setFocused] = useState(false)
@@ -148,9 +148,30 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
   const [editingDraft, setEditingDraft] = useState<Partial<TaskDraft> | null>(null)
   const animatedCoins = useAnimatedNumber(coins)
   const reqSeq = useRef(0)
+  const estSeqRef = useRef(0)
 
-  const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
-  const todayDone = useMemo(() => sortTasks(tasks.filter((t) => !!t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === dayStr(new Date()))), [tasks])
+  const todayStr = dayStr(new Date())
+  const overrideFor = (kind: 'task' | 'habit', refId: string, date: string) => dayOverrides.find((o) => o.kind === kind && o.refId === refId && o.date === date)
+  const movedHereToday = (kind: 'task' | 'habit', refId: string) => dayOverrides.some((o) => o.kind === kind && o.refId === refId && o.action === 'move' && o.toDate === todayStr)
+  const habitDueToday = (sch: ScheduledHabit): boolean => {
+    const ov = overrideFor('habit', sch.id, todayStr)
+    if (ov && (ov.action === 'skip' || ov.action === 'move')) return false
+    if (sch.weekdays && sch.weekdays.length > 0 && !sch.weekdays.includes(new Date().getDay())) return movedHereToday('habit', sch.id)
+    return true
+  }
+
+  const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => {
+    const ov = overrideFor('task', t.id, todayStr)
+    if (ov && (ov.action === 'skip' || ov.action === 'move')) return false
+    if (isDueToday(t, new Date())) return true
+    return movedHereToday('task', t.id)
+  })), [tasks, dayOverrides, todayStr])
+
+  const todayDone = useMemo(() => sortTasks(tasks.filter((t) => {
+    const ov = overrideFor('task', t.id, todayStr)
+    if (ov && (ov.action === 'skip' || ov.action === 'move')) return false
+    return !!t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === todayStr
+  })), [tasks, dayOverrides, todayStr])
 
   const runCommand = async (raw?: string, force?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard') => {
     const text = (raw ?? input).trim()
@@ -159,7 +180,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     setAiLoading(true)
     setCommand(null)
     try {
-      const r = await parseCommand(settings.deepseekKey, text, force)
+      const r = await parseCommand(settings.deepseekKey, text, force, { tasks, habits, scheduledHabits })
       if (seq !== reqSeq.current) return
       setCommand(r)
       if (r.intent === 'habit') {
@@ -295,6 +316,29 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
       } else if (field === 'fallbackValue') next.fallbackValue = Number(value)
       return next
     })
+    // 回答了单位或数量后，用最新 unit + normalValue 重新测算总量与金币
+    if (field === 'unit' || field === 'normalValue') {
+      const cur = habitDraft
+      if (cur) {
+        const u = field === 'unit' ? String(value) : (cur.unit || '')
+        const nv = field === 'normalValue' ? Number(value) : (cur.normalValue || 0)
+        if (u && nv > 0) {
+          const seq = ++estSeqRef.current
+          estimateHabitGoal(settings.deepseekKey, {
+            name: cur.name,
+            wishes: cur.wishes || [],
+            normalAction: `${cur.name} ${nv} ${u}`,
+            fallbackAction: cur.fallbackValue ? `保底 ${cur.fallbackValue} ${u}` : '',
+            kind: cur.kind,
+          })
+            .then((est) => {
+              if (seq !== estSeqRef.current) return
+              setHabitDraft((prev) => prev ? { ...prev, totalTarget: est.totalTarget, normalCoins: est.normalCoins, fallbackCoins: est.fallbackCoins } : prev)
+            })
+            .catch(() => {})
+        }
+      }
+    }
   }
 
   const toggleWeekday = (day: number) => {
@@ -399,29 +443,46 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
 
                 {(command.intent === 'task' || command.intent === 'schedule') && (
                   <>
-                    <div className="flex items-center justify-between">
-                      <span className="t-label" style={{ color: 'var(--text2)' }}>{command.intent === 'task' ? 'AI 解析结果（记任务）' : '一次性日程预览'}</span>
-                      <div className="flex gap-1.5">
-                        <button className="chip" onClick={cancelCommand}>取消</button>
-                        <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={confirmAllTasks}>全部添加</button>
-                      </div>
-                    </div>
-                    {command.local && (
-                      <p className="t-small" style={{ color: '#8D5B00' }}>本地模式未做智能拆解，可在详细编辑里手动拆分。</p>
-                    )}
-                    {command.tasks.map((t, i) => (
-                      <div key={i} className="task-card">
-                        <div className="min-w-0 flex-1">
-                          <span className="t-body" style={{ color: 'var(--text)' }}>{t.title}</span>
-                          <p className="t-label" style={{ color: 'var(--text3)' }}>
-                            {t.type === 'periodic' ? `周期 · 周${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}{t.deadline ? ` · ${t.deadline === dayStr(new Date()) ? '今天' : t.deadline}` : ''} · {t.coins} 金币
-                          </p>
+                    {command.intent === 'schedule' && command.override ? (
+                      <div className="flex flex-col gap-3">
+                        <span className="t-label" style={{ color: 'var(--text2)' }}>单日调整预览</span>
+                        <p className="t-body" style={{ color: 'var(--text)' }}>
+                          {command.override.action === 'skip'
+                            ? `${command.override.date} 跳过：${command.override.title}`
+                            : `将 ${command.override.date} 的「${command.override.title}」改到 ${command.override.toDate}`}
+                        </p>
+                        <div className="flex gap-2">
+                          <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => { addDayOverride({ kind: command.override!.kind, refId: command.override!.refId, date: command.override!.date, action: command.override!.action, toDate: command.override!.toDate }); setCommand(null); setInput('') }}>确认调整</button>
+                          <button className="chip" onClick={cancelCommand}>取消</button>
                         </div>
-                        <button className="chip" onClick={() => addOneTask(i)}>添加</button>
-                        <button className="chip" onClick={() => editOneTask(i)}>编辑</button>
-                        <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeOneTask(i)}>×</button>
                       </div>
-                    ))}
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <span className="t-label" style={{ color: 'var(--text2)' }}>{command.intent === 'task' ? 'AI 解析结果（记任务）' : '一次性日程预览'}</span>
+                          <div className="flex gap-1.5">
+                            <button className="chip" onClick={cancelCommand}>取消</button>
+                            <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={confirmAllTasks}>全部添加</button>
+                          </div>
+                        </div>
+                        {command.local && (
+                          <p className="t-small" style={{ color: '#8D5B00' }}>本地模式未做智能拆解，可在详细编辑里手动拆分。</p>
+                        )}
+                        {command.tasks.map((t, i) => (
+                          <div key={i} className="task-card">
+                            <div className="min-w-0 flex-1">
+                              <span className="t-body" style={{ color: 'var(--text)' }}>{t.title}</span>
+                              <p className="t-label" style={{ color: 'var(--text3)' }}>
+                                {t.type === 'periodic' ? `周期 · 周${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}{t.deadline ? ` · ${t.deadline === dayStr(new Date()) ? '今天' : t.deadline}` : ''} · {t.coins} 金币
+                              </p>
+                            </div>
+                            <button className="chip" onClick={() => addOneTask(i)}>添加</button>
+                            <button className="chip" onClick={() => editOneTask(i)}>编辑</button>
+                            <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeOneTask(i)}>×</button>
+                          </div>
+                        ))}
+                      </>
+                    )}
                   </>
                 )}
 
@@ -559,7 +620,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                     {items.map((sch) => {
                       const h = habits.find((x) => x.id === sch.habitId)
                       if (!h) return null
-                      if (sch.weekdays && sch.weekdays.length > 0 && !sch.weekdays.includes(new Date().getDay())) return null
+                      if (!habitDueToday(sch)) return null
                       const done = sch.completedDate === dayStr(new Date())
                       return (
                         <div key={sch.id} className="task-card" style={{ opacity: done ? 0.6 : 1 }}>

@@ -16,6 +16,7 @@ const THEME_SQUARE: Record<ThemeId, { bg: string; letter: string; letterGradient
 const TARGET_NAMES: Record<string, string> = {
   habits: '习惯培养',
   schedule: '习惯日程',
+  calendar: '日历',
   study: '学习区',
   todos: '每日必办',
   diary: '日记随笔',

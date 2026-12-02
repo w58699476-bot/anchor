@@ -113,14 +113,21 @@ export default function App() {
   }, [monitoredApps, blockFlags, coins, settled, setNativeStatus])
 
   // 冷启动 + 恢复前台：同步原生拦截页发生的金币续时
+  const spendCoinsRef = useRef(spendCoins)
+  const extendRef = useRef(extendDailyLimitByPackage)
+  useEffect(() => {
+    spendCoinsRef.current = spendCoins
+    extendRef.current = extendDailyLimitByPackage
+  })
+
   useEffect(() => {
     if (!isNative()) return
     const apply = async () => {
       try {
         const adjustments = await consumePendingAdjustments()
         for (const adj of adjustments) {
-          if (adj.spentCoins > 0 && !spendCoins(adj.spentCoins)) continue
-          if (adj.addedMinutes > 0) extendDailyLimitByPackage(adj.packageName, adj.addedMinutes)
+          if (adj.spentCoins > 0 && !spendCoinsRef.current(adj.spentCoins)) continue
+          if (adj.addedMinutes > 0) extendRef.current(adj.packageName, adj.addedMinutes)
         }
       } catch {
         /* ignore */
@@ -132,8 +139,7 @@ export default function App() {
     const onVis = () => { if (document.visibilityState === 'visible') apply() }
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [coins])
+  }, [])
 
   // 连胜断签：冷启动 + 切回前台时检查并归零断签的连胜
   useEffect(() => {

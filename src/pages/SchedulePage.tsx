@@ -50,7 +50,7 @@ interface DragState {
 }
 
 export function SchedulePage({ onBack }: { onBack: () => void }) {
-  const { habits, scheduledHabits, scheduleHabit, moveScheduledHabit, updateScheduledTimeTag, updateScheduledWeekdays, removeScheduledHabit, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit } = useApp()
+  const { habits, scheduledHabits, scheduleHabit, moveScheduledHabit, updateScheduledTimeTag, updateScheduledWeekdays, removeScheduledHabit, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, dayOverrides } = useApp()
   const [pickFor, setPickFor] = useState<string | null>(null)
   const [timeFor, setTimeFor] = useState<string | null>(null)
   const [weekdaysFor, setWeekdaysFor] = useState<string | null>(null)
@@ -60,6 +60,15 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
   const dropSlotRef = useRef<ScheduleSlot | null>(null)
   const didDragRef = useRef(false)
   const today = dayStr(new Date())
+
+  const overrideFor = (kind: 'task' | 'habit', refId: string, date: string) => dayOverrides.find((o) => o.kind === kind && o.refId === refId && o.date === date)
+  const movedHereToday = (kind: 'task' | 'habit', refId: string) => dayOverrides.some((o) => o.kind === kind && o.refId === refId && o.action === 'move' && o.toDate === today)
+  const habitDueToday = (sch: ScheduledHabit): boolean => {
+    const ov = overrideFor('habit', sch.id, today)
+    if (ov && (ov.action === 'skip' || ov.action === 'move')) return false
+    if (sch.weekdays && sch.weekdays.length > 0 && !sch.weekdays.includes(new Date().getDay())) return movedHereToday('habit', sch.id)
+    return true
+  }
 
   const habitById = (id: string) => habits.find((h) => h.id === id)
   const slotItems = (slot: ScheduleSlot): ScheduledHabit[] =>
@@ -147,7 +156,7 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                 items.map((sch, i) => {
                   const h = habitById(sch.habitId)
                   if (!h) return null
-                  if (sch.weekdays && sch.weekdays.length > 0 && !sch.weekdays.includes(new Date().getDay())) return null
+                  if (!habitDueToday(sch)) return null
                   const done = sch.completedDate === today
                   const stepProgress = sch.stepProgress || 0
                   return (
