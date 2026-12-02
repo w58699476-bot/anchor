@@ -186,7 +186,7 @@ function defaultPersisted(): PersistedState {
     tracks: JSON.parse(JSON.stringify(DEFAULT_TRACKS)),
     memos: [{ id: uid(), text: '从今天开始，把目标拆成最小切片。', at: Date.now() }],
     diary: [
-      { id: uid(), text: '复利最难的不是开始，而是第 20 天到第 50 天之间那段看不见回报的日子。', mood: '低谷蓄力', at: Date.now() },
+      { id: uid(), text: '复利最难的不是开始，而是第 20 天到第 50 天之间那段看不见回报的日子。', mood: '低谷蓄力', at: Date.now(), kind: 'diary' },
     ],
     wishes: WISH_PRESETS.map((w) => ({ ...w })),
     savedQuotes: [QUOTE_LIBRARY[0]],
@@ -296,7 +296,9 @@ interface AppContextValue {
   addMemo: (text: string) => void
   removeMemo: (id: string) => void
   updateMemo: (id: string, text: string) => void
-  addDiary: (text: string, mood: string) => void
+  addDiary: (text: string, mood: string, tags?: string[]) => void
+  addNote: (title: string, text: string, tags?: string[]) => void
+  updateDiary: (id: string, patch: Partial<DiaryEntry>) => void
   removeDiary: (id: string) => void
   saveQuote: (q: Quote) => void
   removeQuote: (i: number) => void
@@ -584,10 +586,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const removeMemo = (id: string) => setState((s) => ({ ...s, memos: s.memos.filter((m) => m.id !== id) }))
   const updateMemo = (id: string, text: string) => setState((s) => ({ ...s, memos: s.memos.map((m) => (m.id === id ? { ...m, text } : m)) }))
 
-  const addDiary = (text: string, mood: string) => {
+  const addDiary = (text: string, mood: string, tags: string[] = []) => {
     if (!text.trim()) return
-    setState((s) => ({ ...s, diary: [{ id: uid(), text: text.trim(), mood, at: Date.now() }, ...s.diary] }))
+    setState((s) => ({ ...s, diary: [{ id: uid(), text: text.trim(), mood, at: Date.now(), kind: 'diary', tags }, ...s.diary] }))
   }
+  const addNote = (title: string, text: string, tags: string[] = []) => {
+    if (!text.trim() && !title.trim()) return
+    setState((s) => ({ ...s, diary: [{ id: uid(), text: text.trim(), mood: '', at: Date.now(), kind: 'note', title: title.trim(), tags }, ...s.diary] }))
+  }
+  const updateDiary = (id: string, patch: Partial<DiaryEntry>) =>
+    setState((s) => ({ ...s, diary: s.diary.map((d) => (d.id === id ? { ...d, ...patch } : d)) }))
   const removeDiary = (id: string) => setState((s) => ({ ...s, diary: s.diary.filter((d) => d.id !== id) }))
 
   const saveQuote = (q: Quote) =>
@@ -1065,6 +1073,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     removeMemo,
     updateMemo,
     addDiary,
+    addNote,
+    updateDiary,
     removeDiary,
     addWish,
     redeemWish,

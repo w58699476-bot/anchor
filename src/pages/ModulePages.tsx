@@ -1,58 +1,237 @@
 import React, { useEffect, useState } from 'react'
-import type { Quote, TrackId } from '../types'
-import { BOREDOM_ACTIONS, MOODS, QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
-import { Sparkles, X } from 'lucide-react'
+import type { DiaryEntry, Quote, TrackId } from '../types'
+import { BOREDOM_ACTIONS, QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
+import { X } from 'lucide-react'
 import { useApp } from '../store'
 import { generateCustomInspiration } from '../ai'
-import { useEcho } from '../useEcho'
 import { useLongPress } from '../useLongPress'
 import { LongPressMenu } from '../components/LongPressMenu'
 import { LiquidCapsule } from '../views/LiquidCapsule'
-import { PageShell } from './shared'
+import { PageShell, dayStr } from './shared'
 
 /* ---------- 日记随笔 ---------- */
+function TagBar({ tags, allTags, onAdd, onRemove }: { tags: string[]; allTags: string[]; onAdd: (t: string) => void; onRemove: (t: string) => void }) {
+  const [input, setInput] = useState('')
+  const add = () => {
+    const t = input.trim()
+    if (t && !tags.includes(t)) onAdd(t)
+    setInput('')
+  }
+  const candidates = allTags.filter((t) => !tags.includes(t))
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        {tags.map((t) => (
+          <span key={t} className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--primary)', color: 'var(--primary-ink)' }}>
+            {t}
+            <button onClick={() => onRemove(t)} style={{ color: 'inherit', display: 'inline-flex' }}><X size={13} strokeWidth={1.75} /></button>
+          </span>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <input className="chip flex-1" placeholder="输入标签，回车添加" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} style={{ color: 'var(--text)' }} />
+        <button className="chip" onClick={add}>添加</button>
+      </div>
+      {candidates.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {candidates.map((t) => (
+            <button key={t} className="chip" onClick={() => onAdd(t)}>{t}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function DiaryPage({ onBack }: { onBack: () => void }) {
-  const { diary, addDiary, removeDiary } = useApp()
-  const { echoLoading, echo } = useEcho()
-  const [text, setText] = useState('')
-  const [mood, setMood] = useState('心流')
+  const { diary, addDiary, addNote, removeDiary, updateDiary } = useApp()
+  const [tab, setTab] = useState<'diary' | 'note'>('diary')
+
+  // 日记（一天一篇）
+  const [diaryText, setDiaryText] = useState('')
+  const [diaryTags, setDiaryTags] = useState<string[]>([])
+  // 随笔（带标题）
+  const [noteTitle, setNoteTitle] = useState('')
+  const [noteText, setNoteText] = useState('')
+  const [noteTags, setNoteTags] = useState<string[]>([])
+
+  const [filterTag, setFilterTag] = useState<string | null>(null)
+  const [menu, setMenu] = useState<DiaryEntry | null>(null)
+  const [edit, setEdit] = useState<DiaryEntry | null>(null)
+  const [editTitle, setEditTitle] = useState('')
+  const [editText, setEditText] = useState('')
+  const [editTags, setEditTags] = useState<string[]>([])
+
+  const lp = useLongPress<DiaryEntry>((d) => setMenu(d))
+
+  const diaryEntries = diary.filter((d) => (d.kind || 'note') === 'diary')
+  const noteEntries = diary.filter((d) => (d.kind || 'note') === 'note')
+  const allTags = Array.from(new Set(diary.flatMap((d) => d.tags || []).filter(Boolean)))
+
+  const today = dayStr(new Date())
+  const todayEntry = diaryEntries.find((d) => dayStr(new Date(d.at)) === today)
+
+  const saveDiary = () => {
+    if (!diaryText.trim()) return
+    if (todayEntry) updateDiary(todayEntry.id, { text: diaryText.trim(), tags: diaryTags })
+    else addDiary(diaryText, '', diaryTags)
+    setDiaryText('')
+    setDiaryTags([])
+  }
+
+  const saveNote = () => {
+    if (!noteText.trim() && !noteTitle.trim()) return
+    addNote(noteTitle, noteText, noteTags)
+    setNoteTitle('')
+    setNoteText('')
+    setNoteTags([])
+  }
+
+  const openEdit = (d: DiaryEntry) => {
+    setEdit(d)
+    setEditTitle(d.title || '')
+    setEditText(d.text)
+    setEditTags(d.tags || [])
+  }
+
+  const saveEdit = () => {
+    if (!edit) return
+    const isNote = (edit.kind || 'note') === 'note'
+    if (isNote && !editText.trim() && !editTitle.trim()) return
+    if (!isNote && !editText.trim()) return
+    updateDiary(edit.id, isNote ? { title: editTitle.trim(), text: editText.trim(), tags: editTags } : { text: editText.trim(), tags: editTags })
+    setEdit(null)
+  }
+
+  const shownNotes = filterTag ? noteEntries.filter((d) => (d.tags || []).includes(filterTag)) : noteEntries
+  const shownDiary = filterTag ? diaryEntries.filter((d) => (d.tags || []).includes(filterTag)) : diaryEntries
+
+  const fmt = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 
   return (
     <PageShell title="日记随笔" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
-        <div className="card flex flex-col gap-3 p-5">
+        {/* 页签切换 */}
+        <div className="flex items-center rounded-xl p-0.5" style={{ background: 'var(--surface)' }}>
+          <button onClick={() => { setTab('diary'); setFilterTag(null) }} style={{ flex: 1, height: 38, borderRadius: 10, background: tab === 'diary' ? 'var(--canvas)' : 'transparent', color: tab === 'diary' ? 'var(--text)' : 'var(--text3)', fontWeight: tab === 'diary' ? 600 : 400 }}>日记</button>
+          <button onClick={() => { setTab('note'); setFilterTag(null) }} style={{ flex: 1, height: 38, borderRadius: 10, background: tab === 'note' ? 'var(--canvas)' : 'transparent', color: tab === 'note' ? 'var(--text)' : 'var(--text3)', fontWeight: tab === 'note' ? 600 : 400 }}>随笔</button>
+        </div>
+
+        {/* 标签筛选 */}
+        {allTags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {MOODS.map((m) => (
-              <button key={m.id} className="chip" onClick={() => setMood(m.label)} style={mood === m.label ? { background: m.color, color: '#fff' } : undefined}>
-                {m.label}
-              </button>
+            <button className="chip" onClick={() => setFilterTag(null)} style={!filterTag ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}>全部</button>
+            {allTags.map((t) => (
+              <button key={t} className="chip" onClick={() => setFilterTag(filterTag === t ? null : t)} style={filterTag === t ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}>{t}</button>
             ))}
           </div>
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={4}
-            placeholder="写下今天…"
-            className="card t-body"
-            style={{ padding: 14, width: '100%', resize: 'none', outline: 'none', color: 'var(--text)', background: 'var(--surface)', borderRadius: 16 }}
-          />
-          <div className="flex justify-end gap-2">
-            <button className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => echo(text)} disabled={echoLoading}>{echoLoading ? '…' : <><Sparkles size={15} strokeWidth={1.75} />听听书里的回响</>}</button>
-            <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => { if (text.trim()) addDiary(text, mood); setText('') }}>保存随笔</button>
+        )}
+
+        {tab === 'diary' ? (
+          <>
+            <div className="card flex flex-col gap-3 p-5">
+              <div className="flex items-center justify-between">
+                <span className="t-label" style={{ color: 'var(--text2)' }}>今天 · {today}</span>
+                {todayEntry && <span className="t-small" style={{ color: 'var(--text3)' }}>今日已有记录，保存将覆盖</span>}
+              </div>
+              <textarea
+                value={diaryText}
+                onChange={(e) => setDiaryText(e.target.value)}
+                rows={4}
+                placeholder="写下今天…"
+                className="card t-body"
+                style={{ padding: 14, width: '100%', resize: 'none', outline: 'none', color: 'var(--text)', background: 'var(--surface)', borderRadius: 16 }}
+              />
+              <TagBar tags={diaryTags} allTags={allTags} onAdd={(t) => setDiaryTags((p) => (p.includes(t) ? p : [...p, t]))} onRemove={(t) => setDiaryTags((p) => p.filter((x) => x !== t))} />
+              <div className="flex justify-end">
+                <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={saveDiary}>{todayEntry ? '更新今日' : '保存今日'}</button>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              {shownDiary.map((d) => (
+                <div key={d.id} className="task-card" onPointerDown={() => lp.start(d)} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                  <div className="min-w-0 flex-1">
+                    <div className="t-body" style={{ color: 'var(--text)' }}>{d.text}</div>
+                    <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      {d.mood && <span>{d.mood} · </span>}
+                      <span>{new Date(d.at).toLocaleDateString('zh-CN')}</span>
+                      {(d.tags || []).map((t) => <span key={t} className="t-small" style={{ background: 'var(--surface)', color: 'var(--text2)', borderRadius: 9999, padding: '1px 8px' }}>{t}</span>)}
+                    </div>
+                  </div>
+                  <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeDiary(d.id)}><X size={16} strokeWidth={1.75} /></button>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="card flex flex-col gap-3 p-5">
+              <input className="capsule-input" placeholder="标题（可留空）" value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} />
+              <textarea
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                rows={3}
+                placeholder="写一段随笔…"
+                className="card t-body"
+                style={{ padding: 14, width: '100%', resize: 'none', outline: 'none', color: 'var(--text)', background: 'var(--surface)', borderRadius: 16 }}
+              />
+              <TagBar tags={noteTags} allTags={allTags} onAdd={(t) => setNoteTags((p) => (p.includes(t) ? p : [...p, t]))} onRemove={(t) => setNoteTags((p) => p.filter((x) => x !== t))} />
+              <div className="flex justify-end">
+                <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={saveNote}>保存随笔</button>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              {shownNotes.map((d) => (
+                <div key={d.id} className="task-card" onPointerDown={() => lp.start(d)} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                  <div className="min-w-0 flex-1">
+                    {d.title && <div className="t-card" style={{ color: 'var(--text)' }}>{d.title}</div>}
+                    <div className="t-body" style={{ color: 'var(--text)' }}>{d.text}</div>
+                    <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                      <span>{fmt(d.at)}</span>
+                      {(d.tags || []).map((t) => <span key={t} className="t-small" style={{ background: 'var(--surface)', color: 'var(--text2)', borderRadius: 9999, padding: '1px 8px' }}>{t}</span>)}
+                    </div>
+                  </div>
+                  <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeDiary(d.id)}><X size={16} strokeWidth={1.75} /></button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {menu && (
+        <LongPressMenu
+          title={menu.title || menu.text}
+          onClose={() => setMenu(null)}
+          actions={[
+            { label: '编辑', onClick: () => openEdit(menu) },
+            { label: '删除', danger: true, confirm: true, onClick: () => removeDiary(menu.id) },
+          ]}
+        />
+      )}
+
+      {edit && (
+        <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', overflowY: 'auto', padding: 16 }}>
+          <div className="flex flex-col gap-3" style={{ maxWidth: 560, margin: '0 auto' }}>
+            <div className="flex items-center justify-between">
+              <span className="t-h1">编辑{(edit.kind || 'note') === 'note' ? '随笔' : '日记'}</span>
+              <button className="chip" onClick={() => setEdit(null)}>关闭</button>
+            </div>
+            {(edit.kind || 'note') === 'note' && (
+              <input className="capsule-input" placeholder="标题" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+            )}
+            <textarea
+              value={editText}
+              onChange={(e) => setEditText(e.target.value)}
+              rows={5}
+              className="card t-body"
+              style={{ padding: 14, width: '100%', resize: 'none', outline: 'none', color: 'var(--text)', background: 'var(--surface)', borderRadius: 16 }}
+            />
+            <TagBar tags={editTags} allTags={allTags} onAdd={(t) => setEditTags((p) => (p.includes(t) ? p : [...p, t]))} onRemove={(t) => setEditTags((p) => p.filter((x) => x !== t))} />
+            <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)', alignSelf: 'flex-end' }} onClick={saveEdit}>保存</button>
           </div>
         </div>
-        <div className="flex flex-col gap-2">
-          {diary.map((d) => (
-            <div key={d.id} className="task-card">
-              <div className="min-w-0 flex-1">
-                <div className="t-body" style={{ color: 'var(--text)' }}>{d.text}</div>
-                <div className="t-label" style={{ color: 'var(--text3)' }}>{d.mood} · {new Date(d.at).toLocaleString('zh-CN', { hour12: false })}</div>
-              </div>
-              <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeDiary(d.id)}><X size={16} strokeWidth={1.75} /></button>
-            </div>
-          ))}
-        </div>
-      </div>
+      )}
     </PageShell>
   )
 }

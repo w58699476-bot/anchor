@@ -88,6 +88,9 @@ export interface DiaryEntry {
   mood: string
   at: number
   subjectId?: string
+  kind?: 'diary' | 'note'
+  title?: string
+  tags?: string[]
 }
 
 export interface WishItem {
