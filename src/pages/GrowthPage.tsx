@@ -5,6 +5,7 @@ import { useApp } from '../store'
 import { StarfieldArc } from '../views/StarfieldArc'
 import { LiquidCapsule } from '../views/LiquidCapsule'
 import { HabitArc } from '../views/HabitArc'
+import { GrowthCurve } from '../views/GrowthCurve'
 import { PageShell, dayStr } from './shared'
 
 const LEVELS = [
@@ -14,7 +15,7 @@ const LEVELS = [
 ]
 
 export function GrowthPage({ onBack }: { onBack: () => void }) {
-  const { tracks, checkIn, setInvestLevel, pushFire, deposit, habits, scheduledHabits, scheduleHabit, completeScheduledHabit } = useApp()
+  const { tracks, checkIn, setInvestLevel, pushFire, deposit, habits, scheduledHabits, scheduleHabit, completeScheduledHabit, checkinDates } = useApp()
   const [views, setViews] = useState<Record<TrackId, ViewMode>>({
     english: 'arc',
     professional: 'arc',
@@ -110,6 +111,9 @@ export function GrowthPage({ onBack }: { onBack: () => void }) {
   return (
     <PageShell title="复利成长" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
+        {/* 全局复利成长线（主角） */}
+        <GrowthCurve checkinDates={checkinDates} />
+
         <p className="t-body" style={{ color: 'var(--text2)' }}>
           每次长期技能学习打卡积攒 <span style={{ color: '#FF6D3F', display: 'inline-flex', alignItems: 'center', gap: 3 }}><Flame size={16} strokeWidth={1.75} />火苗</span>，驱动复利曲线攀升。
         </p>
