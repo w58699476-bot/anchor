@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import type { Quadrant, Task, WeekParity } from '../types'
 import { ArrowLeft, Coins } from 'lucide-react'
 import { QUADRANTS, QUADRANT_ORDER } from '../data'
@@ -113,8 +113,15 @@ const EMPTY_DRAFT: TaskDraft = {
 }
 
 export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onAdd: (d: TaskDraft) => void; onCancel: () => void; initialType?: 'single' | 'periodic'; initialDraft?: Partial<TaskDraft> }) {
-  const [d, setD] = useState<TaskDraft>({ ...EMPTY_DRAFT, ...(initialDraft ?? {}), type: initialType ?? initialDraft?.type ?? EMPTY_DRAFT.type })
+  const [d, setD] = useState<TaskDraft>({ ...EMPTY_DRAFT, ...(initialDraft ?? {}), type: initialDraft?.type ?? initialType ?? EMPTY_DRAFT.type })
   const [coins, setCoins] = useState(initialDraft?.coins != null ? String(initialDraft.coins) : '10')
+
+  // 编辑器已挂载时 initialDraft 变化要刷新表单；type 以 initialDraft.type 优先
+  useEffect(() => {
+    if (!initialDraft) return
+    setD((prev) => ({ ...prev, ...initialDraft, type: initialDraft.type ?? initialType ?? prev.type }))
+    if (initialDraft.coins != null) setCoins(String(initialDraft.coins))
+  }, [initialDraft, initialType])
 
   const toggleWeekday = (w: number) =>
     setD((prev) => {

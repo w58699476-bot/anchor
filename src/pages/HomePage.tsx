@@ -57,22 +57,28 @@ const EXAMPLE_HINTS = [
   '打开应用监控',
 ]
 
-const INTENT_TABS: { intent: 'task' | 'habit' | 'schedule' | 'navigate'; label: string }[] = [
+const INTENT_TABS: { intent: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard'; label: string }[] = [
   { intent: 'task', label: '记任务' },
   { intent: 'habit', label: '建习惯' },
   { intent: 'schedule', label: '排日程' },
   { intent: 'navigate', label: '找功能' },
+  { intent: 'guard', label: '防沉迷' },
 ]
 
 const PALETTE = ['#0B57D0', '#146C2E', '#B3261E', '#9A6700', '#02638E', '#6E41E2', '#00838F']
-
-const UNIT_TOTAL: Record<string, number> = { 词: 3000, 页: 300, 分钟: 3000, 小时: 300, 次: 60, 组: 60, 篇: 100, 遍: 100 }
 
 function slotForTime(time: string): ScheduleSlot {
   const h = Number(time.split(':')[0] || '0')
   if (h < 12) return 'morning'
   if (h < 18) return 'afternoon'
   return 'evening'
+}
+
+const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六']
+
+function weekdayPhrase(weekdays?: number[]): string {
+  if (!weekdays || weekdays.length === 0 || weekdays.length === 7) return '每天'
+  return '每周' + [...weekdays].sort((a, b) => a - b).map((w) => WEEKDAY_NAMES[w]).join('/')
 }
 
 function center(el: HTMLElement) {
@@ -140,26 +146,49 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
   const [habitDetail, setHabitDetail] = useState(false)
   const [editingDraft, setEditingDraft] = useState<Partial<TaskDraft> | null>(null)
   const animatedCoins = useAnimatedNumber(coins)
+  const reqSeq = useRef(0)
 
   const todayOpen = useMemo(() => sortTasks(tasks.filter((t) => isDueToday(t, new Date()))), [tasks])
   const todayDone = useMemo(() => sortTasks(tasks.filter((t) => !!t.lastDoneAt && dayStr(new Date(t.lastDoneAt)) === dayStr(new Date()))), [tasks])
 
-  const runCommand = async (raw?: string, force?: 'task' | 'habit' | 'schedule' | 'navigate') => {
+  const runCommand = async (raw?: string, force?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard') => {
     const text = (raw ?? input).trim()
     if (!text) return
+    const seq = ++reqSeq.current
     setAiLoading(true)
     setCommand(null)
     try {
       const r = await parseCommand(settings.deepseekKey, text, force)
+      if (seq !== reqSeq.current) return
       setCommand(r)
       if (r.intent === 'habit') {
         setHabitDraft({ ...r.draft })
         setHabitDetail(false)
+        // 测算前移：生成预览卡时即完成科学总量测算，预览值即落库值
+        const est = await estimateHabitGoal(settings.deepseekKey, {
+          name: r.draft.name,
+          wishes: r.draft.wishes || [],
+          normalAction: r.draft.normalValue && r.draft.unit ? `${weekdayPhrase(r.draft.weekdays)} ${r.draft.name} ${r.draft.normalValue} ${r.draft.unit}` : r.draft.name,
+          fallbackAction: r.draft.fallbackValue && r.draft.unit ? `保底 ${r.draft.fallbackValue} ${r.draft.unit}` : '',
+          kind: r.draft.kind,
+        }).catch(() => null)
+        if (seq !== reqSeq.current) return
+        setHabitDraft((prev) => {
+          if (!prev) return prev
+          return {
+            ...prev,
+            totalTarget: est?.totalTarget ?? prev.totalTarget,
+            normalCoins: est?.normalCoins ?? prev.normalCoins,
+            fallbackCoins: est?.fallbackCoins ?? prev.fallbackCoins,
+            anyAmountCounts: prev.anyAmountCounts ?? true,
+            stepValue: prev.stepValue ?? Math.max(1, Math.round((prev.normalValue || 1) / 3)),
+          }
+        })
       }
     } catch {
-      setCommand({ intent: 'unknown', message: '没解析出来，请换一种说法' })
+      if (seq === reqSeq.current) setCommand({ intent: 'unknown', message: '没解析出来，请换一种说法' })
     } finally {
-      setAiLoading(false)
+      if (seq === reqSeq.current) setAiLoading(false)
     }
   }
 
@@ -169,45 +198,80 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     setEditingDraft(null)
   }
 
-  const confirmTasks = (list: ParsedTask[]) => {
-    list.forEach((t) => addTask({ ...t, dayTimes: t.dayTimes || {} }))
+  const applyTaskList = (next: ParsedTask[]) => {
+    if (!command || (command.intent !== 'task' && command.intent !== 'schedule')) return
+    if (next.length === 0) {
+      setCommand(null)
+      setInput('')
+    } else {
+      setCommand({ ...command, tasks: next })
+    }
+  }
+
+  const addOneTask = (i: number) => {
+    if (!command || (command.intent !== 'task' && command.intent !== 'schedule')) return
+    const t = command.tasks[i]
+    if (!t) return
+    addTask({ ...t, dayTimes: t.dayTimes || {} })
+    applyTaskList(command.tasks.filter((_, idx) => idx !== i))
+  }
+
+  const removeOneTask = (i: number) => {
+    if (!command || (command.intent !== 'task' && command.intent !== 'schedule')) return
+    applyTaskList(command.tasks.filter((_, idx) => idx !== i))
+  }
+
+  const editOneTask = (i: number) => {
+    if (!command || (command.intent !== 'task' && command.intent !== 'schedule')) return
+    const t = command.tasks[i]
+    if (!t) return
+    setEditingDraft({ ...t })
+    setEditing('single')
+    applyTaskList(command.tasks.filter((_, idx) => idx !== i))
+  }
+
+  const confirmAllTasks = () => {
+    if (!command || (command.intent !== 'task' && command.intent !== 'schedule')) return
+    command.tasks.forEach((t) => addTask({ ...t, dayTimes: t.dayTimes || {} }))
     setCommand(null)
     setInput('')
   }
 
-  const createHabit = async () => {
-    if (!habitDraft || !habitDraft.name.trim()) return
-    const unit = habitDraft.unit || '次'
-    const normalValue = Math.max(1, habitDraft.normalValue || 1)
-    const fallbackValue = Math.max(1, habitDraft.fallbackValue || 1)
-    const normalAction = `每天 ${normalValue} ${unit}`
+  const cancelCommand = () => {
+    setCommand(null)
+    setInput('')
+    setHabitDraft(null)
+  }
+
+  const createHabit = () => {
+    if (!habitDraft || !canCreateHabit) return
+    const unit = habitDraft.unit!
+    const normalValue = habitDraft.normalValue!
+    const fallbackValue = habitDraft.fallbackValue!
+    const weekdayStr = weekdayPhrase(habitDraft.weekdays)
+    const normalAction = `${weekdayStr} ${habitDraft.name.trim()} ${normalValue} ${unit}`
     const fallbackAction = habitDraft.fallbackAction || `保底 ${fallbackValue} ${unit}`
-    // 先测算补齐科学总量与双档金币（addHabit 本身不做测算）
-    const est = await estimateHabitGoal(settings.deepseekKey, {
-      name: habitDraft.name.trim(),
-      wishes: habitDraft.wishes || [],
-      normalAction,
-      fallbackAction,
-      kind: 'quantifiable',
-    }).catch(() => null)
     const habit = addHabit({
       name: habitDraft.name.trim(),
       wishes: habitDraft.wishes || [],
-      kind: 'quantifiable',
+      kind: habitDraft.kind ?? 'quantifiable',
       normalAction,
       fallbackAction,
-      unit: est?.unit || unit,
-      totalTarget: est?.totalTarget || habitDraft.totalTarget || UNIT_TOTAL[unit] || 60,
+      unit,
+      totalTarget: habitDraft.totalTarget!,
       normalValue,
-      stepValue: Math.max(1, Math.min(normalValue, Math.round(normalValue / 3))),
-      anyAmountCounts: true,
+      stepValue: habitDraft.stepValue ?? 1,
+      anyAmountCounts: habitDraft.anyAmountCounts ?? true,
       fallbackValue,
-      normalCoins: est?.normalCoins ?? habitDraft.normalCoins ?? 15,
-      fallbackCoins: est?.fallbackCoins ?? habitDraft.fallbackCoins ?? 3,
+      normalCoins: habitDraft.normalCoins!,
+      fallbackCoins: habitDraft.fallbackCoins!,
       color: PALETTE[habits.length % PALETTE.length],
     })
     const slot = habitDraft.slot ?? (habitDraft.time ? slotForTime(habitDraft.time) : null)
-    if (slot) scheduleHabit(habit.id, slot, habitDraft.time || undefined)
+    const today = new Date().getDay()
+    if (slot && (!habitDraft.weekdays || habitDraft.weekdays.includes(today))) {
+      scheduleHabit(habit.id, slot, habitDraft.time || undefined)
+    }
     setCommand(null)
     setHabitDraft(null)
     setInput('')
@@ -218,20 +282,32 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     completeScheduledHabit(scheduleId, mode, { x: r.left + r.width / 2, y: r.top + r.height / 2 })
   }
 
-  const answerQuestion = (field: HabitQuestionField, value: string | number) => {
+  const answerQuestion = (field: HabitQuestionField, value: string | number | number[]) => {
     setHabitDraft((d) => {
       if (!d) return d
       const next = { ...d, questions: d.questions.filter((q) => q.field !== field) }
       if (field === 'slot') next.slot = value as ScheduleSlot
       else if (field === 'time') next.time = String(value)
+      else if (field === 'weekdays') next.weekdays = value as number[]
       else if (field === 'unit') next.unit = String(value)
-      else if (field === 'normalValue') next.normalValue = Number(value)
-      else if (field === 'fallbackValue') next.fallbackValue = Number(value)
+      else if (field === 'normalValue') {
+        next.normalValue = Number(value)
+        next.stepValue = Math.max(1, Math.round(Number(value) / 3))
+      } else if (field === 'fallbackValue') next.fallbackValue = Number(value)
       return next
     })
   }
 
-  const canCreateHabit = !!habitDraft && !!habitDraft.name.trim() && !!habitDraft.unit && !!habitDraft.normalValue && habitDraft.normalValue > 0 && !!habitDraft.fallbackValue && habitDraft.fallbackValue > 0
+  const toggleWeekday = (day: number) => {
+    setHabitDraft((d) => {
+      if (!d) return d
+      const cur = d.weekdays ?? []
+      const weekdays = cur.includes(day) ? cur.filter((w) => w !== day) : [...cur, day].sort((a, b) => a - b)
+      return { ...d, weekdays, questions: d.questions.filter((q) => q.field !== 'weekdays') }
+    })
+  }
+
+  const canCreateHabit = !!habitDraft && !!habitDraft.name.trim() && (!!habitDraft.slot || !!habitDraft.time) && !!habitDraft.unit && !!habitDraft.normalValue && habitDraft.normalValue > 0 && !!habitDraft.fallbackValue && habitDraft.fallbackValue > 0 && habitDraft.questions.length === 0 && !!habitDraft.totalTarget
 
   return (
     <div className="page">
@@ -291,7 +367,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                 {/* 意图类型切换（判错一键切换，不用重打字） */}
                 <div className="flex flex-wrap gap-1.5">
                   {INTENT_TABS.map((tab) => {
-                    const active = tab.intent === command.intent || (tab.intent === 'task' && command.intent === 'schedule')
+                    const active = tab.intent === command.intent
                     return (
                       <button key={tab.intent} className="chip" style={active ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined} onClick={() => runCommand(undefined, tab.intent)}>
                         {tab.label}
@@ -326,19 +402,27 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                   <>
                     <div className="flex items-center justify-between">
                       <span className="t-label" style={{ color: 'var(--text2)' }}>{command.intent === 'task' ? 'AI 解析结果（记任务）' : '一次性日程预览'}</span>
-                      <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => confirmTasks(command.tasks)}>确认创建</button>
+                      <div className="flex gap-1.5">
+                        <button className="chip" onClick={cancelCommand}>取消</button>
+                        <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={confirmAllTasks}>全部添加</button>
+                      </div>
                     </div>
+                    {command.local && (
+                      <p className="t-small" style={{ color: '#8D5B00' }}>本地模式未做智能拆解，可在详细编辑里手动拆分。</p>
+                    )}
                     {command.tasks.map((t, i) => (
                       <div key={i} className="task-card">
                         <div className="min-w-0 flex-1">
                           <span className="t-body" style={{ color: 'var(--text)' }}>{t.title}</span>
                           <p className="t-label" style={{ color: 'var(--text3)' }}>
-                            {t.type === 'periodic' ? `周期 · 周${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}{t.deadline ? ` · ${t.deadline}` : ''} · {t.coins} 金币
+                            {t.type === 'periodic' ? `周期 · 周${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}{t.deadline ? ` · ${t.deadline === dayStr(new Date()) ? '今天' : t.deadline}` : ''} · {t.coins} 金币
                           </p>
                         </div>
+                        <button className="chip" onClick={() => addOneTask(i)}>添加</button>
+                        <button className="chip" onClick={() => editOneTask(i)}>编辑</button>
+                        <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeOneTask(i)}>×</button>
                       </div>
                     ))}
-                    <button className="chip self-start" onClick={() => setEditing((v) => (v ? null : 'single'))}>详细编辑（手动精细排期）</button>
                   </>
                 )}
 
@@ -352,10 +436,11 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                     <input className="capsule-input" value={habitDraft.name} placeholder="习惯名，如：背单词" onChange={(e) => setHabitDraft((d) => d && { ...d, name: e.target.value })} />
 
                     {/* 已确认字段摘要 */}
-                    {(habitDraft.slot || habitDraft.time || habitDraft.unit || (habitDraft.normalValue || 0) > 0 || (habitDraft.fallbackValue || 0) > 0) && (
+                    {(habitDraft.slot || habitDraft.time || habitDraft.weekdays || habitDraft.unit || (habitDraft.normalValue || 0) > 0 || (habitDraft.fallbackValue || 0) > 0) && (
                       <div className="flex flex-wrap gap-1.5">
                         {habitDraft.slot && <span className="chip">{SLOT_LABEL[habitDraft.slot]}</span>}
                         {habitDraft.time && <span className="chip">提醒 {habitDraft.time}</span>}
+                        {habitDraft.weekdays && <span className="chip">{weekdayPhrase(habitDraft.weekdays)}</span>}
                         {habitDraft.unit && <span className="chip">单位：{habitDraft.unit}</span>}
                         {(habitDraft.normalValue || 0) > 0 && <span className="chip">每次 +{habitDraft.normalValue} {habitDraft.unit || ''}</span>}
                         {(habitDraft.fallbackValue || 0) > 0 && <span className="chip">保底 +{habitDraft.fallbackValue}</span>}
@@ -372,27 +457,49 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                             <button key={String(o.value)} className="chip" onClick={() => answerQuestion(q.field, o.value)}>{o.label}</button>
                           ))}
                         </div>
+                        {q.field === 'weekdays' && (
+                          <div className="flex flex-wrap gap-1">
+                            {WEEKDAY_NAMES.map((n, d) => (
+                              <button key={d} className="chip" style={(habitDraft.weekdays || []).includes(d) ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined} onClick={() => toggleWeekday(d)}>周{n}</button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ))}
 
-                    <div className="flex gap-2">
-                      <span className="t-small" style={{ background: '#E8F0FE', color: '#0B57D0', borderRadius: 9999, padding: '2px 10px' }}>正常 +{habitDraft.normalCoins ?? 15} 金币</span>
-                      <span className="t-small" style={{ background: '#F1F3F4', color: 'var(--text2)', borderRadius: 9999, padding: '2px 10px' }}>保底 +{habitDraft.fallbackCoins ?? 3} 金币</span>
-                    </div>
+                    {/* 测算结果（预览主区域展示，所见即所得） */}
+                    {habitDraft.totalTarget != null && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className="chip">总量 {habitDraft.totalTarget} {habitDraft.unit || ''}</span>
+                        <span className="chip">正常 +{habitDraft.normalCoins ?? 0} 金币</span>
+                        <span className="chip">保底 +{habitDraft.fallbackCoins ?? 0} 金币</span>
+                        <span className="chip">每次 +{habitDraft.stepValue ?? 1}</span>
+                      </div>
+                    )}
 
                     {habitDetail && (
                       <div className="flex flex-col gap-2">
-                        <input type="time" className="chip" value={habitDraft.time ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, time: e.target.value, questions: d.questions.filter((q) => q.field !== 'slot') })} style={{ color: 'var(--text)', alignSelf: 'flex-start' }} />
+                        <input type="time" className="chip" value={habitDraft.time ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, time: e.target.value, questions: d.questions.filter((q) => q.field !== 'time') })} style={{ color: 'var(--text)', alignSelf: 'flex-start' }} />
                         <input className="chip" placeholder="明确愿望（可选，多个用顿号分隔）" value={(habitDraft.wishes || []).join('、')} onChange={(e) => setHabitDraft((d) => d && { ...d, wishes: e.target.value ? e.target.value.split(/[、,，]/).map((s) => s.trim()).filter(Boolean) : [] })} style={{ color: 'var(--text)' }} />
                         <label className="flex items-center gap-2">
                           <span className="t-label" style={{ color: 'var(--text3)' }}>目标总量</span>
                           <input className="chip" style={{ width: 80, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.totalTarget ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, totalTarget: Number(e.target.value.replace(/\D/g, '')) })} placeholder="自动测算" />
                         </label>
+                        <label className="flex items-center gap-2">
+                          <span className="t-label" style={{ color: 'var(--text3)' }}>每次增量</span>
+                          <input className="chip" style={{ width: 80, color: 'var(--text)' }} inputMode="numeric" value={habitDraft.stepValue ?? ''} onChange={(e) => setHabitDraft((d) => d && { ...d, stepValue: Number(e.target.value.replace(/\D/g, '')) })} placeholder="1" />
+                        </label>
                       </div>
                     )}
 
+                    {!canCreateHabit && (
+                      <p className="t-small" style={{ color: '#B3261E' }}>
+                        还差：{[!habitDraft.name.trim() && '习惯名', (!habitDraft.slot && !habitDraft.time) && '时段/时刻', !habitDraft.unit && '单位', !habitDraft.normalValue && '每次数量', !habitDraft.fallbackValue && '保底数量', !habitDraft.totalTarget && '总量'].filter(Boolean).join('、')}
+                      </p>
+                    )}
+
                     <div className="flex gap-2">
-                      <button className="chip flex-1" onClick={() => { setCommand(null); setHabitDraft(null); setInput('') }}>取消</button>
+                      <button className="chip flex-1" onClick={cancelCommand}>取消</button>
                       <button className="chip" onClick={() => setHabitDetail((v) => !v)}>详细编辑</button>
                       <button className="chip flex-1" disabled={!canCreateHabit} style={{ background: canCreateHabit ? 'var(--primary)' : 'var(--surface)', color: canCreateHabit ? 'var(--primary-ink)' : 'var(--text3)' }} onClick={createHabit}>确认创建</button>
                     </div>

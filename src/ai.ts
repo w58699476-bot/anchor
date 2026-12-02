@@ -165,10 +165,16 @@ function dayOffset(label: string): number {
   return 0
 }
 
+function dateStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 function localParseTasks(text: string): ParsedTask[] {
-  const segments = text.split(/[，。；;、]|\s+然后\s+/).map((s) => s.trim()).filter(Boolean)
+  const segments = text.split(/[，。；;、]|\s+然后\s+/).map((s) => s.trim()).filter((s) => /[一-龥a-zA-Z0-9]/.test(s))
   if (segments.length === 0) return []
-  return segments.map((seg) => {
+  const today = dateStr(new Date())
+  const out: ParsedTask[] = []
+  for (const seg of segments) {
     let type: 'single' | 'periodic' = 'single'
     let weekdays: number[] = []
     let parity: 'every' | 'odd' | 'even' = 'every'
@@ -206,8 +212,10 @@ function localParseTasks(text: string): ParsedTask[] {
     if (dl) {
       const d = new Date()
       d.setDate(d.getDate() + dayOffset(dl[1]))
-      deadline = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      deadline = dateStr(d)
     }
+    // 单次任务缺截止日期时默认今天，保证出现在今日区
+    if (type === 'single' && !deadline) deadline = today
 
     let quadrant: 'q1' | 'q2' | 'q3' | 'q4' = 'q3'
     let coins = 10
@@ -219,16 +227,17 @@ function localParseTasks(text: string): ParsedTask[] {
       coins = 15
     }
 
-    let title = seg
+    const title = seg
       .replace(/每天|每日|每周|每星期|周[一二三四五六日天]|单周|双周/g, '')
       .replace(/(早上|上午|晚上|下午)\d{1,2}点|\d{1,2}[:：]\d{0,2}/g, '')
       .replace(/今天|明天|后天/g, '')
       .replace(/紧急|马上|立刻/g, '')
       .trim()
-    if (!title) title = seg
+    if (!title) continue
 
-    return { title, type, weekdays, parity, execTime, dayTimes: {}, deadline, quadrant, coins }
-  })
+    out.push({ title, type, weekdays, parity, execTime, dayTimes: {}, deadline, quadrant, coins })
+  }
+  return out
 }
 
 export async function parseOrSplitTasks(key: string, text: string): Promise<ParsedTask[]> {
@@ -264,17 +273,21 @@ export async function parseOrSplitTasks(key: string, text: string): Promise<Pars
     const arr = JSON.parse(m[0])
     if (!Array.isArray(arr)) throw new Error('not array')
     return arr
-      .map((t: any) => ({
-        title: String(t.title || '').trim(),
-        type: t.type === 'periodic' ? ('periodic' as const) : ('single' as const),
-        weekdays: Array.isArray(t.weekdays) ? t.weekdays.map(Number) : [],
-        parity: t.parity === 'odd' || t.parity === 'even' ? (t.parity as 'odd' | 'even') : ('every' as const),
-        execTime: String(t.execTime || ''),
-        dayTimes: t.dayTimes && typeof t.dayTimes === 'object' ? (t.dayTimes as Record<number, string>) : {},
-        deadline: String(t.deadline || ''),
-        quadrant: (['q1', 'q2', 'q3', 'q4'].includes(t.quadrant) ? t.quadrant : 'q3') as 'q1' | 'q2' | 'q3' | 'q4',
-        coins: Number(t.coins) || 10,
-      }))
+      .map((t: any) => {
+        const type = t.type === 'periodic' ? ('periodic' as const) : ('single' as const)
+        const dl = String(t.deadline || '')
+        return {
+          title: String(t.title || '').trim(),
+          type,
+          weekdays: Array.isArray(t.weekdays) ? t.weekdays.map(Number) : [],
+          parity: t.parity === 'odd' || t.parity === 'even' ? (t.parity as 'odd' | 'even') : ('every' as const),
+          execTime: String(t.execTime || ''),
+          dayTimes: t.dayTimes && typeof t.dayTimes === 'object' ? (t.dayTimes as Record<number, string>) : {},
+          deadline: dl || (type === 'single' ? dateStr(new Date()) : ''),
+          quadrant: (['q1', 'q2', 'q3', 'q4'].includes(t.quadrant) ? t.quadrant : 'q3') as 'q1' | 'q2' | 'q3' | 'q4',
+          coins: Number(t.coins) || 10,
+        }
+      })
       .filter((t: ParsedTask) => t.title)
   } catch {
     return localParseTasks(text)
@@ -336,23 +349,27 @@ export async function generateCustomInspiration(
 
 export type CommandIntent = 'task' | 'habit' | 'schedule' | 'navigate' | 'guard'
 
-export type HabitQuestionField = 'slot' | 'time' | 'unit' | 'normalValue' | 'fallbackValue'
+export type HabitQuestionField = 'slot' | 'time' | 'weekdays' | 'unit' | 'normalValue' | 'fallbackValue'
 
 export interface HabitQuestion {
   field: HabitQuestionField
   label: string
   hint: string
-  options?: { label: string; value: string | number }[]
+  options?: { label: string; value: string | number | number[] }[]
 }
 
 export interface HabitCommandDraft {
   name: string
   time?: string // "HH:mm"，缺省表示待用户确认
   slot?: ScheduleSlot
+  weekdays?: number[] // 0=周日..6=周六（getDay() 口径）
   unit?: string
   normalValue?: number
   fallbackValue?: number
   fallbackAction?: string
+  kind?: HabitKind
+  stepValue?: number
+  anyAmountCounts?: boolean
   totalTarget?: number
   normalCoins?: number
   fallbackCoins?: number
@@ -361,9 +378,9 @@ export interface HabitCommandDraft {
 }
 
 export type CommandResult =
-  | { intent: 'task'; tasks: ParsedTask[] }
-  | { intent: 'schedule'; tasks: ParsedTask[] }
-  | { intent: 'habit'; draft: HabitCommandDraft }
+  | { intent: 'task'; tasks: ParsedTask[]; local?: boolean }
+  | { intent: 'schedule'; tasks: ParsedTask[]; local?: boolean }
+  | { intent: 'habit'; draft: HabitCommandDraft; local?: boolean }
   | { intent: 'navigate'; target: string }
   | { intent: 'guard'; message: string; target: string }
   | { intent: 'unknown'; message: string }
@@ -397,8 +414,8 @@ function localClassify(text: string): CommandIntent {
   const t = text.trim()
   // 找功能：打开/进入/前往 + 已知功能
   if (/^(打开|进入|前往|去)/.test(t) && matchNavigate(t)) return 'navigate'
-  // 防沉迷改动 → 只能指引，不能直接改
-  if (/改成|改为|限制|限额|屏蔽|拦截|删除|冷静|每天\s*\d+\s*(分钟|小时)/.test(t)) return 'guard'
+  // 防沉迷改动 → 只能指引（须同时命中防沉迷语境 + 动作词，时长短语不单独触发）
+  if (GUARD_CONTEXT.test(t) && GUARD_ACTION.test(t)) return 'guard'
   // 建习惯
   if (/习惯|养成|培养|戒|健身|早睡|冥想|坚持/.test(t)) return 'habit'
   // 每日重复的提醒 → 习惯
@@ -408,8 +425,13 @@ function localClassify(text: string): CommandIntent {
   return 'task'
 }
 
+const GUARD_CONTEXT = /抖音|王者|B站|bilibili|微博|小红书|淘宝|微信|游戏|视频|应用监控|限额|限制|拦截|屏蔽|冷静|防沉迷/
+const GUARD_ACTION = /改|删|关|取消|绕过|解除|调整|设置/
+
 function localHabitDraft(text: string): HabitCommandDraft {
   const t = text.trim()
+  const isQuit = /戒|戒烟|戒酒|不刷|不玩|不熬夜/.test(t)
+
   let time: string | undefined
   let slot: ScheduleSlot | undefined
   const hm = t.match(/(\d{1,2})\s*[:：点]\s*(\d{0,2})/)
@@ -418,57 +440,51 @@ function localHabitDraft(text: string): HabitCommandDraft {
     const m = Number(hm[2] || '0')
     if (/晚上|下午/.test(t) && h < 12) h += 12
     time = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+    slot = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'
   } else if (/晚上|睡前/.test(t)) slot = 'evening'
   else if (/早上|早晨|上午/.test(t)) slot = 'morning'
   else if (/下午/.test(t)) slot = 'afternoon'
 
-  const qm = t.match(/(\d+)\s*个?\s*(单词|词|页|次|分钟|小时|组|公里|km|篇|遍|个)/)
-  const unit = qm ? (UNIT_ALIASES[qm[2]] ?? '次') : undefined
-  const normalValue = qm ? Number(qm[1]) : undefined
+  // 周期（每周哪几天）
+  let weekdays: number[] | undefined
+  if (/每天|每日|每晚|每早/.test(t)) weekdays = [0, 1, 2, 3, 4, 5, 6]
+  else if (/工作日/.test(t)) weekdays = [1, 2, 3, 4, 5]
+  else if (/周末/.test(t)) weekdays = [0, 6]
+
+  const qm = isQuit ? null : t.match(/(\d+)\s*个?\s*(单词|词|页|次|分钟|小时|组|公里|km|篇|遍|个)/)
+  const unit = isQuit ? '天' : qm ? (UNIT_ALIASES[qm[2]] ?? '次') : undefined
+  const normalValue = isQuit ? 1 : qm ? Number(qm[1]) : undefined
+  const fallbackValue = isQuit ? 1 : undefined
 
   let name = t
-    .replace(/每天|每晚|每早|每周|提醒我|提醒|帮我|创建一个|一个|养成|培养|坚持|新建|添加/g, '')
+    .replace(/每天|每日|每晚|每早|每周|每星期|工作日|周末|提醒我|提醒|帮我|创建一个|一个|养成|培养|坚持|新建|添加/g, '')
     .replace(/\d{1,2}\s*[:：点]\s*\d{0,2}/g, '')
     .replace(/\d+\s*个?\s*/g, '')
     .replace(/晚上|早上|早晨|上午|下午|睡前/g, '')
     .trim()
   if (!name) name = t
-  return { name, time, slot, unit, normalValue, wishes: [], questions: [] }
+  return { name, time, slot, weekdays, unit, normalValue, fallbackValue, kind: isQuit ? 'quit' : 'quantifiable', wishes: [], questions: [] }
 }
 
 function buildQuestions(d: HabitCommandDraft): HabitQuestion[] {
   const qs: HabitQuestion[] = []
-  if (!d.slot && !d.time) {
-    qs.push({
-      field: 'slot',
-      label: '几点提醒你？',
-      hint: '例如：每天晚上 8 点',
-      options: [{ label: '早晨', value: 'morning' }, { label: '下午', value: 'afternoon' }, { label: '晚上', value: 'evening' }],
-    })
+  if (!d.slot) {
+    qs.push({ field: 'slot', label: '哪个时段？', hint: '例如：晚上', options: [{ label: '早晨', value: 'morning' }, { label: '下午', value: 'afternoon' }, { label: '晚上', value: 'evening' }] })
+  }
+  if (!d.time) {
+    qs.push({ field: 'time', label: '具体几点提醒你？', hint: '例如：晚上 8 点', options: [{ label: '07:00', value: '07:00' }, { label: '12:30', value: '12:30' }, { label: '20:00', value: '20:00' }, { label: '21:30', value: '21:30' }] })
+  }
+  if (!d.weekdays) {
+    qs.push({ field: 'weekdays', label: '每周哪几天？', hint: '例如：每天 / 工作日 / 周末', options: [{ label: '每天', value: [0, 1, 2, 3, 4, 5, 6] }, { label: '工作日', value: [1, 2, 3, 4, 5] }, { label: '周末', value: [0, 6] }] })
   }
   if (!d.unit) {
-    qs.push({
-      field: 'unit',
-      label: '计量单位是什么？',
-      hint: '例如：词 / 页 / 分钟',
-      options: [{ label: '词', value: '词' }, { label: '页', value: '页' }, { label: '分钟', value: '分钟' }, { label: '次', value: '次' }],
-    })
+    qs.push({ field: 'unit', label: '计量单位是什么？', hint: '例如：词 / 页 / 分钟', options: [{ label: '词', value: '词' }, { label: '页', value: '页' }, { label: '分钟', value: '分钟' }, { label: '次', value: '次' }] })
   }
   if (!d.normalValue || d.normalValue <= 0) {
-    qs.push({
-      field: 'normalValue',
-      label: '每次做多少？',
-      hint: '例如：30 个单词',
-      options: [{ label: '30', value: 30 }, { label: '20', value: 20 }, { label: '10', value: 10 }, { label: '1', value: 1 }],
-    })
+    qs.push({ field: 'normalValue', label: '每次做多少？', hint: '例如：30 个单词', options: [{ label: '30', value: 30 }, { label: '20', value: 20 }, { label: '10', value: 10 }, { label: '1', value: 1 }] })
   }
   if (!d.fallbackValue || d.fallbackValue <= 0) {
-    qs.push({
-      field: 'fallbackValue',
-      label: '保底水准做多少？',
-      hint: '例如：实在没空时背 5 个也算',
-      options: [{ label: '1', value: 1 }, { label: '5', value: 5 }, { label: '10', value: 10 }],
-    })
+    qs.push({ field: 'fallbackValue', label: '保底水准做多少？', hint: '例如：实在没空时背 5 个也算', options: [{ label: '1', value: 1 }, { label: '5', value: 5 }, { label: '10', value: 10 }] })
   }
   return qs
 }
@@ -483,7 +499,7 @@ async function deepseekHabitDraft(key: string, text: string): Promise<HabitComma
         {
           role: 'system',
           content:
-            '你是习惯信息提取器。只输出纯 JSON 对象，禁止 Markdown 代码块。字段：name(习惯名,string)、time(提醒时间"HH:mm"，未提及则空字符串)、slot(时段"morning"|"afternoon"|"evening"，未提及则空字符串)、unit(计量单位，如词/页/分钟/次，未提及则空字符串)、normalValue(每次正常数量,number，未提及则 0)、fallbackValue(保底数量,number，未提及则 0)、wishes(string[]，明确愿望)。只提取用户明说的信息，缺失字段一律留空/0/[]，绝不编造时间、数量或单位。',
+            '你是习惯信息提取器。只输出纯 JSON 对象，禁止 Markdown 代码块。字段：name(习惯名,string)、time(提醒时间"HH:mm"，未提及则空字符串)、slot(时段"morning"|"afternoon"|"evening"，未提及则空字符串)、weekdays(number[]，0=周日..6=周六，未提及则空数组)、unit(计量单位，如词/页/分钟/次，未提及则空字符串)、normalValue(每次正常数量,number，未提及则 0)、fallbackValue(保底数量,number，未提及则 0)、kind("normal"|"quit"|"quantifiable"，戒除类如戒烟/不刷短视频为 quit，有明确数量为 quantifiable，否则 normal)、wishes(string[]，明确愿望)。只提取用户明说的信息，缺失字段一律留空/0/[]，绝不编造时间、数量、单位或周期。',
         },
         { role: 'user', content: text },
       ],
@@ -502,9 +518,11 @@ async function deepseekHabitDraft(key: string, text: string): Promise<HabitComma
     name: String(obj.name || '').trim(),
     time: obj.time ? String(obj.time) : undefined,
     slot: obj.slot === 'morning' || obj.slot === 'afternoon' || obj.slot === 'evening' ? obj.slot : undefined,
+    weekdays: Array.isArray(obj.weekdays) ? obj.weekdays.map(Number).filter((n: number) => n >= 0 && n <= 6) : undefined,
     unit: obj.unit ? String(obj.unit) : undefined,
     normalValue: Number(obj.normalValue) > 0 ? Number(obj.normalValue) : undefined,
     fallbackValue: Number(obj.fallbackValue) > 0 ? Number(obj.fallbackValue) : undefined,
+    kind: obj.kind === 'normal' || obj.kind === 'quit' || obj.kind === 'quantifiable' ? obj.kind : undefined,
     wishes: Array.isArray(obj.wishes) ? obj.wishes.map(String) : [],
     questions: [],
   }
@@ -515,10 +533,12 @@ async function deepseekHabitDraft(key: string, text: string): Promise<HabitComma
  * forceIntent 用于用户手动切换意图类型（判错时一键切换，不用重打字）。
  * 无 Key 或网络失败时回退本地规则；解析不了返回 unknown（不编造）。
  */
-export async function parseCommand(key: string, text: string, forceIntent?: 'task' | 'habit' | 'schedule' | 'navigate'): Promise<CommandResult> {
+export async function parseCommand(key: string, text: string, forceIntent?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard'): Promise<CommandResult> {
   const t = text.trim()
-  if (!t) return { intent: 'unknown', message: '没解析出来，请换一种说法' }
+  // 无意义字符（乱打的符号）直接判 unknown，与在线路径口径一致
+  if (!t || !/[一-龥a-zA-Z0-9]/.test(t)) return { intent: 'unknown', message: '没解析出来，请换一种说法' }
   const intent: CommandIntent = forceIntent ?? localClassify(t)
+  const local = !key
   switch (intent) {
     case 'navigate': {
       const target = matchNavigate(t)
@@ -529,15 +549,17 @@ export async function parseCommand(key: string, text: string, forceIntent?: 'tas
     case 'habit': {
       const draft = key ? await deepseekHabitDraft(key, t).catch(() => null) : null
       const d = draft ?? localHabitDraft(t)
-      return { intent: 'habit', draft: { ...d, questions: buildQuestions(d) } }
+      return { intent: 'habit', draft: { ...d, questions: buildQuestions(d) }, local }
     }
     case 'schedule': {
       const tasks = await parseOrSplitTasks(key, t)
-      return tasks.length ? { intent: 'schedule', tasks } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
+      // 排日程统一按一次性任务预览与落库，periodic 一律转 single
+      const singles = tasks.map((task) => ({ ...task, type: 'single' as const, weekdays: [], parity: 'every' as const }))
+      return singles.length ? { intent: 'schedule', tasks: singles, local } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
     }
     default: {
       const tasks = await parseOrSplitTasks(key, t)
-      return tasks.length ? { intent: 'task', tasks } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
+      return tasks.length ? { intent: 'task', tasks, local } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
     }
   }
 }
