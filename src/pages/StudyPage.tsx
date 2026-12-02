@@ -1,10 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AppWindow, Atom, BookOpen, Brain, CreditCard, FileText, Layers, Library, MonitorPlay, NotebookPen, Scissors, Shell } from 'lucide-react'
+import { AppWindow, Atom, BellRing, BookOpen, Brain, CreditCard, FileText, Layers, Library, MonitorPlay, NotebookPen, Scissors, Search, Shell } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { DockItem, TrackId } from '../types'
 import { APP_LIBRARY, QUICK_SLICES } from '../data'
 import { useApp } from '../store'
 import { PageShell } from './shared'
+import { AppAvatar } from '../components/AppAvatar'
+import { getInstalledApps, launchApp, checkDndAccess, openDndSettings, setDnd } from '../nativeMonitor'
+import type { InstalledApp } from '../nativeMonitor'
 
 const APP_ICONS: Record<string, LucideIcon> = {
   book: BookOpen,
@@ -51,9 +54,9 @@ function TimerRing({ seconds, mode, color, glow, paused }: { seconds: number; mo
 export function StudyPage({ onBack }: { onBack: () => void }) {
   const {
     tracks,
-    customSubjects,
-    addCustomSubject,
-    removeCustomSubject,
+    studySubjects,
+    addStudySubject,
+    removeStudySubject,
     studyApps,
     addStudyApp,
     removeStudyApp,
@@ -63,9 +66,11 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
     absorbStudy,
     saveHarvest,
     pushFire,
+    settings,
+    updateSettings,
   } = useApp()
 
-  const [selected, setSelected] = useState('english')
+  const [selected, setSelected] = useState('')
   const [microIntent, setMicroIntent] = useState('')
   const [mode, setMode] = useState<'flow' | 'pomodoro'>('flow')
   const [phase, setPhase] = useState<'idle' | 'running' | 'paused'>('idle')
@@ -78,6 +83,10 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
   const [customUrl, setCustomUrl] = useState('')
   const [customGlyph, setCustomGlyph] = useState('app')
   const [subjectName, setSubjectName] = useState('')
+  const [installedApps, setInstalledApps] = useState<InstalledApp[]>([])
+  const [searchQuery, setSearchQuery] = useState('')
+  const [pickerMode, setPickerMode] = useState<'installed' | 'custom'>('installed')
+  const [dndPrompt, setDndPrompt] = useState(false)
 
   const startAtRef = useRef(0)
   const baseRef = useRef(0)
@@ -87,7 +96,8 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
 
   const track = tracks[resolveTrack(selected)]
   const subjectLabel =
-    selected === 'english' ? '英语' : selected === 'professional' ? '专业·AI' : customSubjects.find((c) => c.id === selected)?.name ?? '专业·AI'
+    selected === '' ? '不分科目' : selected === 'english' ? '英语' : selected === 'professional' ? '专业·AI' : studySubjects.find((c) => c.id === selected)?.name ?? '专业·AI'
+  const subjectId = selected === '' || selected === 'english' || selected === 'professional' ? undefined : selected
 
   const liveElapsed = baseRef.current + (phase === 'running' ? (Date.now() - startAtRef.current) / 1000 : 0)
   const displaySeconds = mode === 'flow' ? liveElapsed : Math.max(0, POMODORO - liveElapsed)
@@ -98,8 +108,18 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
     return () => window.clearInterval(id)
   }, [phase])
 
+  const enterDnd = async () => {
+    const granted = await checkDndAccess()
+    if (!granted) {
+      setDndPrompt(true)
+      return
+    }
+    setDnd(true)
+  }
+
   const begin = () => {
     markStudied(resolveTrack(selected))
+    if (settings.studyDnd && phase !== 'running') enterDnd()
     if (phase === 'paused') {
       startAtRef.current = Date.now()
       setPhase('running')
@@ -122,6 +142,7 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
     const minutes = Math.round(total / 60)
     const r = el.getBoundingClientRect()
     pushFire({ from: { x: r.left + r.width / 2, y: r.top + r.height / 2 }, to: { x: window.innerWidth / 2, y: window.innerHeight / 2 }, color: track.color })
+    if (settings.studyDnd) setDnd(false)
     absorbStudy(resolveTrack(selected), minutes)
     baseRef.current = 0
     startAtRef.current = 0
@@ -129,8 +150,12 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
     setHarvest(true)
   }
 
-  const launch = (app: DockItem) => {
+  const launch = async (app: DockItem) => {
     begin()
+    if (app.packageName) {
+      const ok = await launchApp(app.packageName)
+      if (ok) return
+    }
     if (app.url) {
       try {
         window.location.href = app.url
@@ -138,6 +163,23 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
         /* ignore */
       }
     }
+  }
+
+  const openInstalledPicker = async () => {
+    setAdding(true)
+    setPickerMode('installed')
+    setSearchQuery('')
+    try {
+      setInstalledApps(await getInstalledApps())
+    } catch {
+      setInstalledApps([])
+    }
+  }
+
+  const addInstalled = (app: InstalledApp) => {
+    addStudyApp({ id: `pkg-${app.packageName}`, name: app.name, url: '', glyph: 'app', packageName: app.packageName })
+    setAdding(false)
+    setSearchQuery('')
   }
 
   const addCustom = () => {
@@ -160,7 +202,7 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
       <div className="flex flex-col gap-4 pt-2">
         {/* subject selector */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {[{ id: 'english', label: '英语' }, { id: 'professional', label: '专业·AI' }, ...customSubjects.map((c) => ({ id: c.id, label: c.name }))].map((o) => (
+          {[{ id: '', label: '不分科目' }, { id: 'english', label: '英语' }, { id: 'professional', label: '专业·AI' }, ...studySubjects.map((c) => ({ id: c.id, label: c.name }))].map((o) => (
             <button
               key={o.id}
               className="chip"
@@ -172,15 +214,21 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
           ))}
         </div>
         <div className="flex items-center gap-2">
+          <span className="t-label" style={{ color: 'var(--text2)' }}>专注免打扰</span>
+          <button onClick={() => updateSettings({ studyDnd: !settings.studyDnd })} style={{ width: 46, height: 26, borderRadius: 13, background: settings.studyDnd ? 'var(--primary)' : 'var(--border)', position: 'relative', flexShrink: 0 }}>
+            <span style={{ position: 'absolute', top: 3, left: settings.studyDnd ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
           <input
             value={subjectName}
             onChange={(e) => setSubjectName(e.target.value)}
             placeholder="+ 新科目"
             className="chip flex-1"
             style={{ color: 'var(--text)' }}
-            onKeyDown={(e) => { if (e.key === 'Enter') { addCustomSubject(subjectName); setSubjectName('') } }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { addStudySubject(subjectName); setSubjectName('') } }}
           />
-          <button className="chip" onClick={() => { addCustomSubject(subjectName); setSubjectName('') }}>添加</button>
+          <button className="chip" onClick={() => { addStudySubject(subjectName); setSubjectName('') }}>添加</button>
         </div>
 
         {/* micro intent */}
@@ -228,8 +276,8 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
 
         {harvest && (
           <div className="card flex items-center gap-2 p-3">
-            <input className="chip flex-1" placeholder="顺手记一句刚才学到的新词或灵感？（可跳过）" value={harvestNote} onChange={(e) => setHarvestNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { if (harvestNote.trim()) saveHarvest(subjectLabel, harvestNote); setHarvestNote(''); setHarvest(false) } }} style={{ color: 'var(--text)' }} />
-            <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => { if (harvestNote.trim()) saveHarvest(subjectLabel, harvestNote); setHarvestNote(''); setHarvest(false) }}>保存</button>
+            <input className="chip flex-1" placeholder="顺手记一句刚才学到的新词或灵感？（可跳过）" value={harvestNote} onChange={(e) => setHarvestNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { if (harvestNote.trim()) saveHarvest(subjectLabel, harvestNote, subjectId); setHarvestNote(''); setHarvest(false) } }} style={{ color: 'var(--text)' }} />
+            <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => { if (harvestNote.trim()) saveHarvest(subjectLabel, harvestNote, subjectId); setHarvestNote(''); setHarvest(false) }}>保存</button>
             <button className="chip" onClick={() => { setHarvestNote(''); setHarvest(false) }}>跳过</button>
           </div>
         )}
@@ -256,7 +304,7 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
                 )}
               </div>
             ))}
-            <button className="card flex flex-col items-center justify-center gap-1 p-3" style={{ border: '1.5px dashed var(--border)' }} onClick={() => setAdding((v) => !v)}>
+            <button className="card flex flex-col items-center justify-center gap-1 p-3" style={{ border: '1.5px dashed var(--border)' }} onClick={() => (adding ? setAdding(false) : openInstalledPicker())}>
               <span style={{ fontSize: 24, color: 'var(--text3)' }}>+</span>
               <span className="t-label" style={{ color: 'var(--text3)' }}>添加应用</span>
             </button>
@@ -264,35 +312,73 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
 
           {adding && (
             <div className="card flex flex-col gap-3 p-4">
-              <p className="t-body" style={{ color: 'var(--text2)' }}>一键选择内置 App 模板</p>
-              <div className="grid grid-cols-4 gap-2">
-                {APP_LIBRARY.map((app) => (
-                  <button key={app.id} className="chip flex flex-col items-center gap-1" onClick={() => addStudyApp(app)}>
-                    <AppGlyph glyph={app.glyph} size={20} />
-                    <span className="t-label" style={{ color: 'var(--text)' }}>{app.name}</span>
-                  </button>
-                ))}
-              </div>
-              <p className="t-body" style={{ color: 'var(--text2)' }}>或自定义名称 / 图标 / Scheme</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {['app', 'book', 'layers', 'play', 'library', 'brain', 'scissors', 'atom', 'card', 'pen', 'file'].map((key) => (
-                  <button
-                    key={key}
-                    onClick={() => setCustomGlyph(key)}
-                    style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: customGlyph === key ? 'var(--focus-ring)' : 'var(--surface)', color: 'var(--text2)' }}
-                  >
-                    <AppGlyph glyph={key} size={18} />
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-2">
-                <input className="chip flex-1" placeholder="名称" value={customName} onChange={(e) => setCustomName(e.target.value)} style={{ color: 'var(--text)' }} />
-                <input className="chip flex-1" placeholder="Scheme 如 myapp://" value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} style={{ color: 'var(--text)' }} />
-                <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={addCustom}>添加</button>
-              </div>
+              {pickerMode === 'installed' ? (
+                <>
+                  <input className="capsule-input" placeholder="搜索已安装应用" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+                  <div className="no-scroll flex flex-col" style={{ maxHeight: 260, overflowY: 'auto' }}>
+                    {installedApps.filter((a) => !searchQuery.trim() || a.name.toLowerCase().includes(searchQuery.trim().toLowerCase())).map((a) => (
+                      <button key={a.packageName} onClick={() => addInstalled(a)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px', borderBottom: '1px solid var(--surface)', textAlign: 'left', width: '100%' }}>
+                        <AppAvatar app={{ name: a.name, packageName: a.packageName, iconUrl: a.iconUrl }} size={36} />
+                        <div className="flex-1 min-w-0">
+                          <span className="t-body" style={{ color: 'var(--text)' }}>{a.name}</span>
+                          <p className="t-small" style={{ color: 'var(--text3)' }}>{a.packageName}</p>
+                        </div>
+                      </button>
+                    ))}
+                    {installedApps.length === 0 && <p className="t-label" style={{ color: 'var(--text3)', padding: '8px 0' }}>未读取到已安装应用</p>}
+                  </div>
+                  <button className="chip self-start" onClick={() => setPickerMode('custom')}>其他方式（内置模板 / 自填 Scheme）</button>
+                </>
+              ) : (
+                <>
+                  <p className="t-body" style={{ color: 'var(--text2)' }}>一键选择内置 App 模板</p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {APP_LIBRARY.map((app) => (
+                      <button key={app.id} className="chip flex flex-col items-center gap-1" onClick={() => addStudyApp(app)}>
+                        <AppGlyph glyph={app.glyph} size={20} />
+                        <span className="t-label" style={{ color: 'var(--text)' }}>{app.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="t-body" style={{ color: 'var(--text2)' }}>或自定义名称 / 图标 / Scheme</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {['app', 'book', 'layers', 'play', 'library', 'brain', 'scissors', 'atom', 'card', 'pen', 'file'].map((key) => (
+                      <button
+                        key={key}
+                        onClick={() => setCustomGlyph(key)}
+                        style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: customGlyph === key ? 'var(--focus-ring)' : 'var(--surface)', color: 'var(--text2)' }}
+                      >
+                        <AppGlyph glyph={key} size={18} />
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input className="chip flex-1" placeholder="名称" value={customName} onChange={(e) => setCustomName(e.target.value)} style={{ color: 'var(--text)' }} />
+                    <input className="chip flex-1" placeholder="Scheme 如 myapp://" value={customUrl} onChange={(e) => setCustomUrl(e.target.value)} style={{ color: 'var(--text)' }} />
+                    <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={addCustom}>添加</button>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
+
+        {/* 勿扰授权引导 */}
+        {dndPrompt && (
+          <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 85, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+            <div className="card" style={{ background: 'var(--canvas)', borderRadius: 28, padding: 24, maxWidth: 360, width: '100%' }}>
+              <div style={{ width: 48, height: 48, borderRadius: 24, background: '#D3E3FD', color: '#0B57D0', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                <BellRing size={24} strokeWidth={1.75} />
+              </div>
+              <p className="t-h1" style={{ color: 'var(--text)', marginBottom: 8 }}>需要勿扰权限</p>
+              <p className="t-body" style={{ color: 'var(--text2)', marginBottom: 24 }}>专注时进入免打扰需要授权勿扰访问，去系统设置开启后即可生效。</p>
+              <div className="flex flex-col gap-2">
+                <button className="chip" style={{ background: '#0B57D0', color: 'var(--canvas)', height: 48, borderRadius: 24 }} onClick={() => { openDndSettings(); setDndPrompt(false) }}>去开启</button>
+                <button className="chip" style={{ background: 'var(--surface)', color: 'var(--text)', height: 48, borderRadius: 24 }} onClick={() => setDndPrompt(false)}>取消</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </PageShell>
   )

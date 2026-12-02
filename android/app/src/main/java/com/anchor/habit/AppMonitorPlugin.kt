@@ -1,6 +1,7 @@
 package com.anchor.habit
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -269,6 +270,54 @@ class AppMonitorPlugin : Plugin() {
                 handler.post { call.reject("请求失败", e) }
             }
         }.start()
+    }
+
+    @PluginMethod
+    fun launchApp(call: PluginCall) {
+        val pkg = call.getString("packageName")
+        val ret = JSObject()
+        if (pkg == null || pkg.isBlank()) {
+            ret.put("launched", false)
+            call.resolve(ret)
+            return
+        }
+        val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+        if (intent == null) {
+            ret.put("launched", false)
+        } else {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+            ret.put("launched", true)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun checkDndAccess(call: PluginCall) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val ret = JSObject()
+        ret.put("granted", nm.isNotificationPolicyAccessGranted)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun openDndSettings(call: PluginCall) {
+        runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun setDnd(call: PluginCall) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val enabled = call.getBoolean("enabled", true) ?: true
+        val ret = JSObject()
+        if (nm.isNotificationPolicyAccessGranted) {
+            nm.setInterruptionFilter(if (enabled) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+            ret.put("applied", true)
+        } else {
+            ret.put("applied", false)
+        }
+        call.resolve(ret)
     }
 
     /**

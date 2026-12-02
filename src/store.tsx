@@ -131,7 +131,7 @@ interface PersistedState {
   seenStoryIds: string[]
   generatedTitles: string[]
   studyApps: DockItem[]
-  customSubjects: { id: string; name: string }[]
+  studySubjects: { id: string; name: string }[]
   focusMinutes: number
   monitoredApps: MonitoredApp[]
   usageLogs: UsageLog[]
@@ -192,7 +192,7 @@ function defaultPersisted(): PersistedState {
     seenStoryIds: [],
     generatedTitles: [],
     studyApps: JSON.parse(JSON.stringify(DEFAULT_STUDY_APPS)),
-    customSubjects: [],
+    studySubjects: [],
     focusMinutes: 0,
     monitoredApps: [],
     usageLogs: [],
@@ -223,7 +223,7 @@ function load(): PersistedState {
       seenStoryIds: parsed.seenStoryIds ?? base.seenStoryIds,
       generatedTitles: parsed.generatedTitles ?? base.generatedTitles,
       studyApps: parsed.studyApps ?? base.studyApps,
-      customSubjects: parsed.customSubjects ?? base.customSubjects,
+      studySubjects: parsed.studySubjects ?? base.studySubjects,
       focusMinutes: parsed.focusMinutes ?? base.focusMinutes,
       monitoredApps: (parsed.monitoredApps ?? base.monitoredApps).filter((a) => !LEGACY_PLACEHOLDER_IDS.includes(a.id)),
       usageLogs: parsed.usageLogs ?? base.usageLogs,
@@ -251,7 +251,7 @@ interface AppContextValue {
   seenStoryIds: string[]
   generatedTitles: string[]
   studyApps: DockItem[]
-  customSubjects: { id: string; name: string }[]
+  studySubjects: { id: string; name: string }[]
   focusMinutes: number
   monitoredApps: MonitoredApp[]
   usageLogs: UsageLog[]
@@ -275,15 +275,15 @@ interface AppContextValue {
   addStudyApp: (app: DockItem) => void
   removeStudyApp: (id: string) => void
   moveStudyApp: (id: string, dir: number) => void
-  addCustomSubject: (name: string) => void
-  removeCustomSubject: (id: string) => void
+  addStudySubject: (name: string) => void
+  removeStudySubject: (id: string) => void
 
   checkIn: (trackId: TrackId) => void
   setInvestLevel: (trackId: TrackId, level: number) => void
   markStudied: (trackId: TrackId) => void
   absorbStudy: (trackId: TrackId, minutes: number) => void
   deposit: (trackId: TrackId, amount: number, from: { x: number; y: number }) => void
-  saveHarvest: (subject: string, note: string) => void
+  saveHarvest: (subject: string, note: string, subjectId?: string) => void
 
   addMemo: (text: string) => void
   removeMemo: (id: string) => void
@@ -462,13 +462,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ...s, studyApps: arr }
     })
 
-  const addCustomSubject = (name: string) => {
+  const addStudySubject = (name: string) => {
     if (!name.trim()) return
-    setState((s) => ({ ...s, customSubjects: [...s.customSubjects, { id: uid(), name: name.trim() }] }))
+    setState((s) => ({ ...s, studySubjects: [...s.studySubjects, { id: uid(), name: name.trim() }] }))
   }
 
-  const removeCustomSubject = (id: string) =>
-    setState((s) => ({ ...s, customSubjects: s.customSubjects.filter((c) => c.id !== id) }))
+  const removeStudySubject = (id: string) =>
+    setState((s) => ({ ...s, studySubjects: s.studySubjects.filter((c) => c.id !== id) }))
 
   const checkIn = (trackId: TrackId) => {
     setState((s) => {
@@ -554,13 +554,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showEncouragement({ text: `已存下 ¥${a}，能量液面正在上升。`, source: '理财 · 储蓄', kind: 'quote' })
   }
 
-  const saveHarvest = (subject: string, note: string) => {
+  const saveHarvest = (subject: string, note: string, subjectId?: string) => {
     if (!note.trim()) return
     const text = note.trim()
     setState((s) => ({
       ...s,
-      memos: [{ id: uid(), text: `【${subject}】${text}`, at: Date.now() }, ...s.memos],
-      diary: [{ id: uid(), text, mood: subject, at: Date.now() }, ...s.diary],
+      memos: [{ id: uid(), text: `【${subject}】${text}`, at: Date.now(), subjectId }, ...s.memos],
+      diary: [{ id: uid(), text, mood: subject, at: Date.now(), subjectId }, ...s.diary],
     }))
     showEncouragement({ text: '收获已沉淀进速记。', source: '知识留存', kind: 'echo' })
   }
@@ -1027,8 +1027,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addStudyApp,
     removeStudyApp,
     moveStudyApp,
-    addCustomSubject,
-    removeCustomSubject,
+    addStudySubject,
+    removeStudySubject,
     checkIn,
     setInvestLevel,
     markStudied,

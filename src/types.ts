@@ -54,6 +54,7 @@ export interface Settings {
   wallpaper: string
   deepseekKey: string
   quickCapsules: QuickCapsule[]
+  studyDnd: boolean
 }
 
 export interface DockItem {
@@ -61,6 +62,7 @@ export interface DockItem {
   name: string
   url: string
   glyph: string
+  packageName?: string
 }
 
 export interface Quote {
@@ -76,6 +78,7 @@ export interface Memo {
   id: string
   text: string
   at: number
+  subjectId?: string
 }
 
 export interface DiaryEntry {
@@ -83,6 +86,7 @@ export interface DiaryEntry {
   text: string
   mood: string
   at: number
+  subjectId?: string
 }
 
 export interface WishItem {

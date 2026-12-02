@@ -28,6 +28,7 @@ import { Brand } from '../icons'
 import { TaskEditor, TaskDraft, deadlineLabel, effectiveTime, isDueToday, sortTasks, WEEKDAYS, dayStr } from './shared'
 import { estimateHabitGoal, parseCommand } from '../ai'
 import type { CommandResult, HabitCommandDraft, HabitQuestionField, ParsedTask } from '../ai'
+import { launchApp } from '../nativeMonitor'
 
 const TARGET_ICONS: Record<string, LucideIcon> = {
   study: GraduationCap,
@@ -150,7 +151,7 @@ function metaText(t: Task): string {
 }
 
 export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
-  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit, dayOverrides, addDayOverride, seenQuoteIds, seenStoryIds } = useApp()
+  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit, dayOverrides, addDayOverride, seenQuoteIds, seenStoryIds, studyApps } = useApp()
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [focused, setFocused] = useState(false)
@@ -191,7 +192,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     setAiLoading(true)
     setCommand(null)
     try {
-      const r = await parseCommand(settings.deepseekKey, text, force, { tasks, habits, scheduledHabits })
+      const r = await parseCommand(settings.deepseekKey, text, force, { tasks, habits, scheduledHabits, studyApps })
       if (seq !== reqSeq.current) return
       setCommand(r)
       if (r.intent === 'habit') {
@@ -440,7 +441,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
                 )}
 
                 {command.intent === 'navigate' && (
-                  <button className="chip self-start" style={{ background: 'var(--primary)', color: 'var(--primary-ink)', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => { onNavigate(command.target); setCommand(null); setInput('') }}>
+                  <button className="chip self-start" style={{ background: 'var(--primary)', color: 'var(--primary-ink)', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => { if (command.launchPackage) launchApp(command.launchPackage); onNavigate(command.target); setCommand(null); setInput('') }}>
                     {NAV_LABELS[command.target] ?? '打开功能'} <ArrowRight size={15} strokeWidth={1.75} />
                   </button>
                 )}

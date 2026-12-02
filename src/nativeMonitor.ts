@@ -54,6 +54,10 @@ interface AppMonitorNative {
   canRequestPackageInstalls(): Promise<{ canRequest: boolean }>
   openInstallUnknownAppsSettings(): Promise<void>
   vibrate(): Promise<void>
+  launchApp(options: { packageName: string }): Promise<{ launched: boolean }>
+  checkDndAccess(): Promise<{ granted: boolean }>
+  openDndSettings(): Promise<void>
+  setDnd(options: { enabled: boolean }): Promise<{ applied: boolean }>
   downloadAndInstallApk(options: { url: string }): Promise<void>
   addListener(eventName: 'apkDownloadProgress', listenerFunc: (data: { percent: number }) => void): Promise<PluginListenerHandle>
   fetchUrl(options: { url: string }): Promise<{ body: string }>
@@ -164,6 +168,45 @@ export function vibrate(): void {
     navigator.vibrate?.(35)
   } catch {
     /* ignore */
+  }
+}
+
+/** 通过 PackageManager 拉起已安装应用（无启动入口时返回 false） */
+export async function launchApp(packageName: string): Promise<boolean> {
+  if (!isNative()) return false
+  try {
+    const r = await AppMonitor.launchApp({ packageName })
+    return r.launched
+  } catch {
+    return false
+  }
+}
+
+/** 是否已授予勿扰（通知策略）权限 */
+export async function checkDndAccess(): Promise<boolean> {
+  if (!isNative()) return false
+  try {
+    const r = await AppMonitor.checkDndAccess()
+    return r.granted
+  } catch {
+    return false
+  }
+}
+
+/** 跳转系统勿扰授权页 */
+export async function openDndSettings(): Promise<void> {
+  if (!isNative()) return
+  await AppMonitor.openDndSettings()
+}
+
+/** 进入/退出勿扰（返回是否成功应用） */
+export async function setDnd(enabled: boolean): Promise<boolean> {
+  if (!isNative()) return false
+  try {
+    const r = await AppMonitor.setDnd({ enabled })
+    return r.applied
+  } catch {
+    return false
   }
 }
 

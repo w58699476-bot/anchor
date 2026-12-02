@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fontScale: 1,
   wallpaper: '',
   deepseekKey: '',
+  studyDnd: false,
   quickCapsules: [
     { id: 'qc1', name: '学习区', target: 'study' },
     { id: 'qc2', name: '每日必办', target: 'todos' },

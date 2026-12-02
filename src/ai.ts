@@ -1,4 +1,4 @@
-import type { HabitCard, HabitKind, Quote, ScheduleSlot, ScheduledHabit, Task } from './types'
+import type { DockItem, HabitCard, HabitKind, Quote, ScheduleSlot, ScheduledHabit, Task } from './types'
 import { QUOTE_LIBRARY, STORY_LIBRARY } from './data'
 
 export async function generateEncouragement(key: string, prompt: string): Promise<string> {
@@ -390,7 +390,7 @@ export type CommandResult =
   | { intent: 'task'; tasks: ParsedTask[]; local?: boolean }
   | { intent: 'schedule'; tasks: ParsedTask[]; local?: boolean; override?: ScheduleOverride }
   | { intent: 'habit'; draft: HabitCommandDraft; local?: boolean }
-  | { intent: 'navigate'; target: string }
+  | { intent: 'navigate'; target: string; launchPackage?: string }
   | { intent: 'guard'; message: string; target: string }
   | { intent: 'unknown'; message: string }
 
@@ -546,6 +546,15 @@ interface ScheduleContext {
   tasks: Task[]
   habits: HabitCard[]
   scheduledHabits: ScheduledHabit[]
+  studyApps: DockItem[]
+}
+
+function localStudyLaunch(text: string, apps: DockItem[]): string | undefined {
+  const m = text.match(/(?:打开|用|启动)\s*(.+?)\s*(?:学习|背单词|学习用|阅读|看看|来学习)/)
+  if (!m) return undefined
+  const name = m[1].trim()
+  const matches = apps.filter((a) => a.packageName && (a.name.includes(name) || name.includes(a.name)))
+  return matches.length === 1 ? matches[0].packageName : undefined
 }
 
 function parseDateRef(s: string, now: Date): string | undefined {
@@ -596,6 +605,11 @@ export async function parseCommand(key: string, text: string, forceIntent?: 'tas
   const t = text.trim()
   // 无意义字符（乱打的符号）直接判 unknown，与在线路径口径一致
   if (!t || !/[一-龥a-zA-Z0-9]/.test(t)) return { intent: 'unknown', message: '没解析出来，请换一种说法' }
+  // 「打开 XX 学习」→ 唯一匹配到启动坞 App 时直接启动
+  if (context && context.studyApps.length > 0) {
+    const launch = localStudyLaunch(t, context.studyApps)
+    if (launch) return { intent: 'navigate', target: 'study', launchPackage: launch }
+  }
   const intent: CommandIntent = forceIntent ?? localClassify(t)
   const local = !key
   switch (intent) {
