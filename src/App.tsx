@@ -72,6 +72,7 @@ export default function App() {
   const [settled, setSettled] = useState(false)
   const [setupPerms, setSetupPerms] = useState<NativePermissionStatus | null>(null)
   const [setupDismissed, setSetupDismissed] = useState(false)
+  const [quoteFocusId, setQuoteFocusId] = useState<string | null>(null)
 
   // 原生环境：冷启动即自动激活后台守护，monitoredApps 变化时同步限额 + 应用内阻止规则
   const quoteRef = useRef(QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)]?.text ?? '你在每一个有意识的决定中变得更加有意图。')
@@ -197,8 +198,9 @@ export default function App() {
     }
   }, [blockedApp, menuOpen, overlay])
 
-  const navigate = (target: string) => {
+  const navigate = (target: string, focusId?: string) => {
     setMenuOpen(false)
+    if (target === 'quotes') setQuoteFocusId(focusId ?? null)
     if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank' || target === 'monitor' || target === 'habits' || target === 'schedule' || target === 'calendar') {
       setOverlay(target)
     } else if (target === 'growth' || target === 'settings' || target === 'note') {
@@ -272,7 +274,7 @@ export default function App() {
             {overlay === 'study' && <StudyPage onBack={() => setOverlay(null)} />}
             {overlay === 'todos' && <TodosPage onBack={() => setOverlay(null)} />}
             {overlay === 'diary' && <DiaryPage onBack={() => setOverlay(null)} />}
-            {overlay === 'quotes' && <QuotesPage onBack={() => setOverlay(null)} />}
+            {overlay === 'quotes' && <QuotesPage onBack={() => setOverlay(null)} initialId={quoteFocusId ?? undefined} />}
             {overlay === 'memos' && <MemosPage onBack={() => setOverlay(null)} />}
             {overlay === 'boredom' && <BoredomPage onBack={() => setOverlay(null)} />}
             {overlay === 'finance' && <FinancePage onBack={() => setOverlay(null)} />}

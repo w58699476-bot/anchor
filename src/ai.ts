@@ -574,6 +574,20 @@ function localScheduleOverride(text: string, ctx: ScheduleContext): ScheduleOver
   const isMove = /改到|挪到|移到|调到|换到|改期|延后到|提前到/.test(t)
   if (!isSkip && !isMove) return null
 
+  const now = new Date()
+  // 先算日期，便于按日期匹配排期
+  let date: string
+  let toDate: string | undefined
+  if (isMove) {
+    const parts = t.split(/改到|挪到|移到|调到|换到|改期到|延后到|提前到/)
+    date = parseDateRef(parts[0] || '', now) ?? dateStr(now)
+    toDate = parseDateRef(parts[1] || '', now)
+    if (!toDate) return null
+  } else {
+    date = parseDateRef(t, now) ?? dateStr(now)
+  }
+  const dateWeekday = new Date(date + 'T00:00:00').getDay()
+
   let kind: 'task' | 'habit' | null = null
   let refId = ''
   let title = ''
@@ -582,23 +596,20 @@ function localScheduleOverride(text: string, ctx: ScheduleContext): ScheduleOver
   }
   if (!kind) {
     for (const h of ctx.habits) {
-      if (t.includes(h.name)) { kind = 'habit'; refId = h.id; title = h.name; break }
+      if (!t.includes(h.name)) continue
+      // 习惯类 override 的 refId 必须是 ScheduledHabit.id（dayOverrides 以排期 id 为键）
+      const schs = ctx.scheduledHabits.filter((s) => s.habitId === h.id)
+      if (schs.length === 0) return null
+      const picked = schs.find((s) => !s.weekdays || s.weekdays.length === 0 || s.weekdays.includes(dateWeekday)) ?? schs[0]
+      kind = 'habit'
+      refId = picked.id
+      title = h.name
+      break
     }
   }
   if (!kind) return null
 
-  const now = new Date()
-  if (isMove) {
-    const parts = t.split(/改到|挪到|移到|调到|换到|改期到|延后到|提前到/)
-    const before = parts[0] || ''
-    const after = parts[1] || ''
-    const date = parseDateRef(before, now) ?? dateStr(now)
-    const toDate = parseDateRef(after, now)
-    if (!toDate) return null
-    return { kind, refId, title, date, action: 'move', toDate }
-  }
-  const date = parseDateRef(t, now) ?? dateStr(now)
-  return { kind, refId, title, date, action: 'skip' }
+  return { kind, refId, title, date, action: isMove ? 'move' : 'skip', toDate }
 }
 
 export async function parseCommand(key: string, text: string, forceIntent?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard', context?: ScheduleContext): Promise<CommandResult> {

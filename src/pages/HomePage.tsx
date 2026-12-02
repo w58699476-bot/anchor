@@ -12,6 +12,7 @@ import {
   Minus,
   Plus,
   Quote,
+  RefreshCw,
   Settings,
   Sparkles,
   StickyNote,
@@ -96,6 +97,14 @@ function dailyPick(pool: QuoteType[], seen: string[], date: string): QuoteType {
   return candidates[hashDate(date) % candidates.length]
 }
 
+function resolveDaily(pool: QuoteType[], seen: string[], pick: { date: string; id: string } | null, date: string): QuoteType {
+  if (pick && pick.date === date) {
+    const found = pool.find((q) => (q.id || q.text) === pick.id)
+    if (found) return found
+  }
+  return dailyPick(pool, seen, date)
+}
+
 function center(el: HTMLElement) {
   const r = el.getBoundingClientRect()
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
@@ -150,8 +159,8 @@ function metaText(t: Task): string {
   return t.execTime || ''
 }
 
-export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
-  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit, dayOverrides, addDayOverride, seenQuoteIds, seenStoryIds, studyApps } = useApp()
+export function HomePage({ onNavigate }: { onNavigate: (t: string, focusId?: string) => void }) {
+  const { tasks, coins, settings, completeTask, undoTask, addTask, habits, scheduledHabits, completeScheduledHabit, stepScheduledHabit, undoStepScheduledHabit, undoScheduledHabit, addHabit, scheduleHabit, dayOverrides, addDayOverride, seenQuoteIds, seenStoryIds, studyApps, dailyQuotePick, dailyStoryPick, addSeenQuote, addSeenStory, setDailyQuotePick, setDailyStoryPick } = useApp()
   const [input, setInput] = useState('')
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [focused, setFocused] = useState(false)
@@ -160,6 +169,7 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
   const [habitDraft, setHabitDraft] = useState<HabitCommandDraft | null>(null)
   const [habitDetail, setHabitDetail] = useState(false)
   const [editingDraft, setEditingDraft] = useState<Partial<TaskDraft> | null>(null)
+  const [storyExpanded, setStoryExpanded] = useState(false)
   const animatedCoins = useAnimatedNumber(coins)
   const reqSeq = useRef(0)
   const estSeqRef = useRef(0)
@@ -181,9 +191,27 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
     return movedHereToday('task', t.id)
   })), [tasks, dayOverrides, todayStr])
 
-  const dailyQuote = useMemo(() => dailyPick(QUOTE_LIBRARY, seenQuoteIds, todayStr), [seenQuoteIds, todayStr])
-  const dailyStory = useMemo(() => dailyPick(STORY_LIBRARY, seenStoryIds, todayStr), [seenStoryIds, todayStr])
+  const dailyQuote = useMemo(() => resolveDaily(QUOTE_LIBRARY, seenQuoteIds, dailyQuotePick, todayStr), [seenQuoteIds, dailyQuotePick, todayStr])
+  const dailyStory = useMemo(() => resolveDaily(STORY_LIBRARY, seenStoryIds, dailyStoryPick, todayStr), [seenStoryIds, dailyStoryPick, todayStr])
   const badgeCount = todayOpen.length + scheduledHabits.filter((sch) => habitDueToday(sch) && sch.completedDate !== todayStr).length
+
+  const refreshDaily = (kind: 'quote' | 'story') => {
+    if (kind === 'quote') {
+      const curId = dailyQuote.id || dailyQuote.text
+      addSeenQuote(curId)
+      const nextSeen = seenQuoteIds.includes(curId) ? seenQuoteIds : [...seenQuoteIds, curId]
+      const unseen = QUOTE_LIBRARY.filter((q) => !nextSeen.includes(q.id || q.text))
+      const next = (unseen.length > 0 ? unseen : QUOTE_LIBRARY)[0]
+      setDailyQuotePick(next.id || next.text)
+    } else {
+      const curId = dailyStory.id || dailyStory.text
+      addSeenStory(curId)
+      const nextSeen = seenStoryIds.includes(curId) ? seenStoryIds : [...seenStoryIds, curId]
+      const unseen = STORY_LIBRARY.filter((q) => !nextSeen.includes(q.id || q.text))
+      const next = (unseen.length > 0 ? unseen : STORY_LIBRARY)[0]
+      setDailyStoryPick(next.id || next.text)
+    }
+  }
 
   const runCommand = async (raw?: string, force?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard') => {
     const text = (raw ?? input).trim()
@@ -622,17 +650,24 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string) => void }) {
         </div>
 
         {/* 每日金句 */}
-        <div className="card flex flex-col gap-2 p-5" style={{ marginTop: 14, background: 'var(--surface-high)', cursor: 'pointer' }} onClick={() => onNavigate('quotes')}>
-          <span className="t-label" style={{ color: 'var(--text3)' }}>每日金句</span>
+        <div className="card flex flex-col gap-2 p-5" style={{ marginTop: 14, background: 'var(--surface-high)', cursor: 'pointer', position: 'relative' }} onClick={() => onNavigate('quotes', dailyQuote.id || dailyQuote.text)}>
+          <div className="flex items-center justify-between">
+            <span className="t-label" style={{ color: 'var(--text3)' }}>每日金句</span>
+            <button onClick={(e) => { e.stopPropagation(); refreshDaily('quote') }} aria-label="换一条" style={{ color: 'var(--text3)', opacity: 0.7, display: 'flex', padding: 2 }}><RefreshCw size={15} strokeWidth={1.75} /></button>
+          </div>
           <p className="t-body" style={{ color: 'var(--text)', lineHeight: 1.6 }}>“{dailyQuote.text}”</p>
           <p className="t-small" style={{ color: 'var(--text3)' }}>—— {dailyQuote.source}</p>
         </div>
 
         {/* 每日小故事 */}
-        <div className="card flex flex-col gap-2 p-5" style={{ marginTop: 12, background: 'var(--surface-high)', cursor: 'pointer' }} onClick={() => onNavigate('quotes')}>
-          <span className="t-label" style={{ color: 'var(--text3)' }}>每日小故事</span>
+        <div className="card flex flex-col gap-2 p-5" style={{ marginTop: 12, background: 'var(--surface-high)', cursor: 'pointer', position: 'relative' }} onClick={() => onNavigate('quotes', dailyStory.id || dailyStory.text)}>
+          <div className="flex items-center justify-between">
+            <span className="t-label" style={{ color: 'var(--text3)' }}>每日小故事</span>
+            <button onClick={(e) => { e.stopPropagation(); refreshDaily('story') }} aria-label="换一条" style={{ color: 'var(--text3)', opacity: 0.7, display: 'flex', padding: 2 }}><RefreshCw size={15} strokeWidth={1.75} /></button>
+          </div>
           <p className="t-card" style={{ color: 'var(--text)', fontWeight: 700 }}>{dailyStory.title}</p>
-          <p className="t-body" style={{ color: 'var(--text)', lineHeight: 1.6, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } as React.CSSProperties}>{dailyStory.text}</p>
+          <p className="t-body" style={storyExpanded ? { color: 'var(--text)', lineHeight: 1.6 } : { color: 'var(--text)', lineHeight: 1.6, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } as React.CSSProperties}>{dailyStory.text}</p>
+          <button className="chip self-start" style={{ fontSize: 12, padding: '3px 10px' }} onClick={(e) => { e.stopPropagation(); setStoryExpanded((v) => !v) }}>{storyExpanded ? '收起' : '展开'}</button>
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import type { Quote, TrackId } from '../types'
 import { BOREDOM_ACTIONS, MOODS, QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
 import { Sparkles, X } from 'lucide-react'
@@ -56,10 +56,22 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
 }
 
 /* ---------- 金句与故事 ---------- */
-export function QuotesPage({ onBack }: { onBack: () => void }) {
+export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialId?: string }) {
   const { savedQuotes, saveQuote, removeQuote, nextQuote, nextStory, settings, updateSettings, habits, generatedTitles, addGeneratedTitle } = useApp()
   const [mode, setMode] = useState<'quote' | 'story'>('quote')
   const [current, setCurrent] = useState<Quote>(QUOTE_LIBRARY[0])
+
+  // 从首页卡片点进时，定位到对应的那一条（金句/故事都对得上）
+  useEffect(() => {
+    if (!initialId) return
+    const q = QUOTE_LIBRARY.find((x) => (x.id || x.text) === initialId)
+    if (q) { setCurrent(q); setMode('quote'); return }
+    const s = STORY_LIBRARY.find((x) => (x.id || x.text) === initialId)
+    if (s) { setCurrent(s); setMode('story'); return }
+    const saved = savedQuotes.find((x) => (x.id || x.text) === initialId)
+    if (saved) { setCurrent(saved); setMode(saved.kind === 'story' ? 'story' : 'quote') }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialId])
   const [scene, setScene] = useState('')
   const [mood, setMood] = useState('')
   const [aiLoading, setAiLoading] = useState(false)

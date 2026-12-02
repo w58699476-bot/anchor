@@ -140,6 +140,8 @@ interface PersistedState {
   scheduledHabits: ScheduledHabit[]
   dayOverrides: DayOverride[]
   checkinDates: string[]
+  dailyQuotePick: { date: string; id: string } | null
+  dailyStoryPick: { date: string; id: string } | null
 }
 
 function seedTasks(): Task[] {
@@ -201,6 +203,8 @@ function defaultPersisted(): PersistedState {
     scheduledHabits: [],
     dayOverrides: [],
     checkinDates: [],
+    dailyQuotePick: null,
+    dailyStoryPick: null,
   }
 }
 
@@ -232,6 +236,8 @@ function load(): PersistedState {
       scheduledHabits: parsed.scheduledHabits ?? base.scheduledHabits,
       dayOverrides: parsed.dayOverrides ?? base.dayOverrides,
       checkinDates: parsed.checkinDates ?? base.checkinDates,
+      dailyQuotePick: parsed.dailyQuotePick ?? base.dailyQuotePick,
+      dailyStoryPick: parsed.dailyStoryPick ?? base.dailyStoryPick,
     }
   } catch {
     return base
@@ -260,6 +266,8 @@ interface AppContextValue {
   scheduledHabits: ScheduledHabit[]
   dayOverrides: DayOverride[]
   checkinDates: string[]
+  dailyQuotePick: { date: string; id: string } | null
+  dailyStoryPick: { date: string; id: string } | null
   fires: FireEvent[]
   encouragement: Encouragement | null
   nativeStatus: NativeStatus
@@ -329,6 +337,11 @@ interface AppContextValue {
 
   addDayOverride: (o: Omit<DayOverride, 'id'>) => void
   clearDayOverride: (kind: 'task' | 'habit', refId: string, date: string) => void
+
+  addSeenQuote: (id: string) => void
+  addSeenStory: (id: string) => void
+  setDailyQuotePick: (id: string) => void
+  setDailyStoryPick: (id: string) => void
 
   pushFire: (f: Omit<FireEvent, 'id'>) => void
   removeFire: (id: string) => void
@@ -838,6 +851,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const clearDayOverride = (kind: 'task' | 'habit', refId: string, date: string) =>
     setState((s) => ({ ...s, dayOverrides: s.dayOverrides.filter((x) => !(x.kind === kind && x.refId === refId && x.date === date)) }))
 
+  const addSeenQuote = (id: string) =>
+    setState((s) => ({ ...s, seenQuoteIds: s.seenQuoteIds.includes(id) ? s.seenQuoteIds : [...s.seenQuoteIds, id] }))
+
+  const addSeenStory = (id: string) =>
+    setState((s) => ({ ...s, seenStoryIds: s.seenStoryIds.includes(id) ? s.seenStoryIds : [...s.seenStoryIds, id] }))
+
+  const setDailyQuotePick = (id: string) =>
+    setState((s) => ({ ...s, dailyQuotePick: { date: dayStr(new Date()), id } }))
+
+  const setDailyStoryPick = (id: string) =>
+    setState((s) => ({ ...s, dailyStoryPick: { date: dayStr(new Date()), id } }))
+
   const completeScheduledHabit = (scheduleId: string, mode: 'normal' | 'fallback', from: { x: number; y: number }) => {
     const today = dayStr(new Date())
     const sch = state.scheduledHabits.find((x) => x.id === scheduleId)
@@ -1082,6 +1107,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     rolloverStreaks,
     addDayOverride,
     clearDayOverride,
+    addSeenQuote,
+    addSeenStory,
+    setDailyQuotePick,
+    setDailyStoryPick,
     resetAll,
     exportJSON,
     importJSON,
