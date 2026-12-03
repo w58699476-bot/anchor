@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import type { DiaryEntry, Quote, TrackId } from '../types'
 import { BOREDOM_ACTIONS, QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
-import { Image as ImageIcon, X } from 'lucide-react'
+import { Check, Image as ImageIcon, X } from 'lucide-react'
 import { useApp } from '../store'
 import { generateCustomInspiration } from '../ai'
 import { useLongPress } from '../useLongPress'
 import { LongPressMenu } from '../components/LongPressMenu'
+import { BatchBar, useBatchSelect } from '../components/BatchBar'
 import { LiquidCapsule } from '../views/LiquidCapsule'
 import { PageShell, dayStr } from './shared'
 
@@ -103,6 +104,7 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
 
   const shownNotes = filterTag ? noteEntries.filter((d) => (d.tags || []).includes(filterTag)) : noteEntries
   const shownDiary = filterTag ? diaryEntries.filter((d) => (d.tags || []).includes(filterTag)) : diaryEntries
+  const batch = useBatchSelect((tab === 'diary' ? shownDiary : shownNotes).map((d) => d.id))
 
   const fmt = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 
@@ -134,6 +136,10 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
           </div>
         )}
 
+        {batch.active && (
+          <BatchBar count={batch.selected.size} allSelected={batch.allSelected} onToggleAll={batch.toggleAll} onDelete={() => { batch.selected.forEach((id) => removeDiary(id)); batch.cancel() }} onCancel={batch.cancel} />
+        )}
+
         {tab === 'diary' ? (
           <>
             <div className="card flex flex-col gap-3 p-5">
@@ -158,7 +164,12 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
                 <div key={date} className="flex flex-col gap-2">
                   <span className="t-label" style={{ color: 'var(--text2)' }}>{date}</span>
                   {entries.map((d) => (
-                    <div key={d.id} className="task-card" onPointerDown={() => lp.start(d)} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                    <div key={d.id} className="task-card" style={{ outline: batch.active ? (batch.selected.has(d.id) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }} onClick={() => batch.active && batch.toggle(d.id)} onPointerDown={() => !batch.active && lp.start(d)} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                      {batch.active && (
+                        <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(d.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(d.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(d.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          {batch.selected.has(d.id) && <Check size={12} strokeWidth={2.5} />}
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="t-body" style={{ color: 'var(--text)' }}>{d.text}</div>
                         <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
@@ -192,7 +203,12 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
             </div>
             <div className="flex flex-col gap-2">
               {shownNotes.map((d) => (
-                <div key={d.id} className="task-card" onPointerDown={() => lp.start(d)} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                <div key={d.id} className="task-card" style={{ outline: batch.active ? (batch.selected.has(d.id) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }} onClick={() => batch.active && batch.toggle(d.id)} onPointerDown={() => !batch.active && lp.start(d)} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                  {batch.active && (
+                    <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(d.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(d.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(d.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      {batch.selected.has(d.id) && <Check size={12} strokeWidth={2.5} />}
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     {d.title && <div className="t-card" style={{ color: 'var(--text)' }}>{d.title}</div>}
                     <div className="t-body" style={{ color: 'var(--text)' }}>{d.text}</div>
@@ -215,6 +231,7 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
           actions={[
             { label: '编辑', onClick: () => openEdit(menu) },
             { label: '删除', danger: true, confirm: true, onClick: () => removeDiary(menu.id) },
+            { label: '批量选择', onClick: () => batch.start() },
           ]}
         />
       )}
@@ -311,6 +328,7 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
   const filtered = savedQuotes.filter((q) => filter === 'all' || (q.kind || 'quote') === filter)
   const [quoteMenu, setQuoteMenu] = useState<{ index: number; text: string } | null>(null)
   const qlp = useLongPress<{ index: number; text: string }>((p) => setQuoteMenu(p))
+  const qbatch = useBatchSelect(filtered.map((q) => q.id || q.text))
 
   return (
     <PageShell title="金句与故事" onBack={onBack}>
@@ -369,10 +387,18 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
               ))}
             </div>
           </div>
+          {qbatch.active && (
+            <BatchBar count={qbatch.selected.size} allSelected={qbatch.allSelected} onToggleAll={qbatch.toggleAll} onDelete={() => { const ids = qbatch.selected; const idxs: number[] = []; savedQuotes.forEach((q, i) => { if (ids.has(q.id || q.text)) idxs.push(i) }); idxs.sort((a, b) => b - a).forEach((i) => removeQuote(i)); qbatch.cancel() }} onCancel={qbatch.cancel} />
+          )}
           {filtered.map((q) => {
             const realIndex = savedQuotes.indexOf(q)
             return (
-              <div key={q.id || q.text} className="task-card" onPointerDown={() => qlp.start({ index: realIndex, text: q.text })} onPointerUp={qlp.cancel} onPointerLeave={qlp.cancel}>
+              <div key={q.id || q.text} className="task-card" style={{ outline: qbatch.active ? (qbatch.selected.has(q.id || q.text) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }} onClick={() => qbatch.active && qbatch.toggle(q.id || q.text)} onPointerDown={() => !qbatch.active && qlp.start({ index: realIndex, text: q.text })} onPointerUp={qlp.cancel} onPointerLeave={qlp.cancel}>
+                {qbatch.active && (
+                  <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: qbatch.selected.has(q.id || q.text) ? 'var(--primary)' : 'var(--border)', background: qbatch.selected.has(q.id || q.text) ? 'var(--primary)' : 'transparent', color: qbatch.selected.has(q.id || q.text) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {qbatch.selected.has(q.id || q.text) && <Check size={12} strokeWidth={2.5} />}
+                  </span>
+                )}
                 <div className="min-w-0 flex-1" onClick={() => setCurrent(q)} style={{ cursor: 'pointer' }}>
                   <div className="flex items-center gap-2">
                     <span className="t-small" style={{ color: 'var(--text3)', background: 'var(--surface)', borderRadius: 9999, padding: '1px 8px' }}>{q.kind === 'story' ? '故事' : '金句'}</span>
@@ -391,7 +417,7 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
         <LongPressMenu
           title={quoteMenu.text}
           onClose={() => setQuoteMenu(null)}
-          actions={[{ label: '删除', danger: true, confirm: true, onClick: () => removeQuote(quoteMenu.index) }]}
+          actions={[{ label: '删除', danger: true, confirm: true, onClick: () => removeQuote(quoteMenu.index) }, { label: '批量选择', onClick: () => qbatch.start() }]}
         />
       )}
     </PageShell>
@@ -461,10 +487,14 @@ export function MemosPage({ onBack }: { onBack: () => void }) {
   const [viewer, setViewer] = useState<string | null>(null)
   const lp = useLongPress<{ id: string; text: string }>((m) => setMenu(m))
   const imgLp = useLongPress<{ memoId: string; index: number }>((p) => removeMemoImage(p.memoId, p.index))
+  const batch = useBatchSelect(memos.map((m) => m.id))
 
   return (
     <PageShell title="备忘录" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
+        {batch.active && (
+          <BatchBar count={batch.selected.size} allSelected={batch.allSelected} onToggleAll={batch.toggleAll} onDelete={() => { batch.selected.forEach((id) => removeMemo(id)); batch.cancel() }} onCancel={batch.cancel} />
+        )}
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2">
             <input className="capsule-input" placeholder="记一笔…" value={memo} onChange={(e) => setMemo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { addMemo(memo, newImages); setMemo(''); setNewImages([]) } }} />
@@ -483,8 +513,13 @@ export function MemosPage({ onBack }: { onBack: () => void }) {
           {memos.map((m) => {
             const imgs = m.images || []
             return (
-              <div key={m.id} className="task-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }} onPointerDown={() => lp.start({ id: m.id, text: m.text })} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+              <div key={m.id} className="task-card" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8, outline: batch.active ? (batch.selected.has(m.id) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }} onClick={() => batch.active && batch.toggle(m.id)} onPointerDown={() => !batch.active && lp.start({ id: m.id, text: m.text })} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
                 <div className="flex items-center gap-2" style={{ width: '100%' }}>
+                  {batch.active && (
+                    <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(m.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(m.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(m.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      {batch.selected.has(m.id) && <Check size={12} strokeWidth={2.5} />}
+                    </span>
+                  )}
                   {editMemo === m.id ? (
                     <>
                       <input className="chip flex-1" value={editText} onChange={(e) => setEditText(e.target.value)} style={{ color: 'var(--text)' }} autoFocus />
@@ -527,6 +562,7 @@ export function MemosPage({ onBack }: { onBack: () => void }) {
           actions={[
             { label: '编辑', onClick: () => { setEditMemo(menu.id); setEditText(menu.text) } },
             { label: '删除', danger: true, confirm: true, onClick: () => removeMemo(menu.id) },
+            { label: '批量选择', onClick: () => batch.start() },
           ]}
         />
       )}

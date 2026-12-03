@@ -75,6 +75,11 @@ export function ChatPage({ onClose, onNavigate, messages, setMessages }: { onClo
       const history = messages.slice(-8).map((m) => `${m.role === 'user' ? '用户' : 'AI'}：${m.text || ''}`).join('\n')
       const r = await parseCommand(settings.deepseekKey, text, undefined, { tasks, habits, scheduledHabits, studyApps }, history)
       if (seq !== reqSeq.current) return
+      if (r.intent === 'chat') {
+        pushMsg({ role: 'ai', text: r.local ? `（本地模式）${r.reply}` : r.reply })
+        setCommand(null)
+        return
+      }
       setCommand(r)
       if (r.intent === 'habit') {
         setHabitDraft({ ...r.draft })

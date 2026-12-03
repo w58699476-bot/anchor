@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
-import { Coins, Gamepad2, ShoppingBag } from 'lucide-react'
+import { Check, Coins, Gamepad2, ShoppingBag } from 'lucide-react'
 import { useApp, effectiveLimitMinutes } from '../store'
 import { AppAvatar } from '../components/AppAvatar'
 import { useLongPress } from '../useLongPress'
 import { LongPressMenu } from '../components/LongPressMenu'
+import { BatchBar, useBatchSelect } from '../components/BatchBar'
 import { PageShell } from './shared'
 
 function countdownToMidnight(): string {
@@ -30,6 +31,7 @@ export function BankPage({ onBack }: { onBack: () => void }) {
   const [tab, setTab] = useState<'shop' | 'fun'>('shop')
   const [menu, setMenu] = useState<null | { id: string; name: string }>(null)
   const lp = useLongPress<{ id: string; name: string }>((w) => setMenu(w))
+  const batch = useBatchSelect(wishes.map((w) => w.id))
 
   useEffect(() => {
     const id = window.setInterval(() => setCountdown(countdownToMidnight()), 1000)
@@ -65,6 +67,9 @@ export function BankPage({ onBack }: { onBack: () => void }) {
         {tab === 'shop' ? (
           <div className="flex flex-col gap-3">
             <h2 className="t-h1">愿望商店</h2>
+            {batch.active && (
+              <BatchBar count={batch.selected.size} allSelected={batch.allSelected} onToggleAll={batch.toggleAll} onDelete={() => { batch.selected.forEach((id) => removeWish(id)); batch.cancel() }} onCancel={batch.cancel} />
+            )}
             <div className="flex items-center gap-2">
               <input className="chip flex-1" placeholder="奖励名称" value={name} onChange={(e) => setName(e.target.value)} style={{ color: 'var(--text)' }} />
               <input className="chip" style={{ width: 80 }} placeholder="金币" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
@@ -72,7 +77,12 @@ export function BankPage({ onBack }: { onBack: () => void }) {
             </div>
             <div className="flex flex-col gap-2">
               {wishes.map((w) => (
-                <div key={w.id} className="task-card" onPointerDown={() => lp.start({ id: w.id, name: w.name })} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                <div key={w.id} className="task-card" style={{ outline: batch.active ? (batch.selected.has(w.id) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }} onClick={() => batch.active && batch.toggle(w.id)} onPointerDown={() => !batch.active && lp.start({ id: w.id, name: w.name })} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                  {batch.active && (
+                    <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(w.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(w.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(w.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      {batch.selected.has(w.id) && <Check size={12} strokeWidth={2.5} />}
+                    </span>
+                  )}
                   <span className="t-body flex-1 min-w-0" style={{ textDecoration: w.redeemed ? 'line-through' : 'none', opacity: w.redeemed ? 0.55 : 1 }}>{w.name}</span>
                   <span className="t-label tabular" style={{ color: '#E8A33D', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }}>{w.cost} <Coins size={14} strokeWidth={1.75} /></span>
                   <button
@@ -133,7 +143,7 @@ export function BankPage({ onBack }: { onBack: () => void }) {
         <LongPressMenu
           title={menu.name}
           onClose={() => setMenu(null)}
-          actions={[{ label: '删除', danger: true, confirm: true, onClick: () => removeWish(menu.id) }]}
+          actions={[{ label: '删除', danger: true, confirm: true, onClick: () => removeWish(menu.id) }, { label: '批量选择', onClick: () => batch.start() }]}
         />
       )}
     </PageShell>

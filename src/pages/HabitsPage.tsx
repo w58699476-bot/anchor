@@ -7,6 +7,7 @@ import type { HabitEstimate } from '../ai'
 import { PageShell } from './shared'
 import { useLongPress } from '../useLongPress'
 import { LongPressMenu } from '../components/LongPressMenu'
+import { BatchBar, useBatchSelect } from '../components/BatchBar'
 
 const STEPS = ['习惯名称', '明确愿望', '习惯类型与量化', '设置保底行为', '科学总量与双档激励']
 const ORDINALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
@@ -54,6 +55,7 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null)
   const [menu, setMenu] = useState<HabitCard | null>(null)
   const lp = useLongPress<HabitCard>((h) => setMenu(h))
+  const batch = useBatchSelect(habits.map((h) => h.id))
   const [wishInput, setWishInput] = useState('')
   const [estimate, setEstimate] = useState<HabitEstimate | null>(null)
   const [scheduleFor, setScheduleFor] = useState<string | null>(null)
@@ -139,6 +141,9 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
   return (
     <PageShell title="习惯培养" onBack={onBack} actions={<button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)', whiteSpace: 'nowrap' }} onClick={openWizard}><Plus size={16} strokeWidth={1.75} /> 培养新习惯</button>}>
       <div className="flex flex-col gap-4 pt-2">
+        {batch.active && (
+          <BatchBar count={batch.selected.size} allSelected={batch.allSelected} onToggleAll={batch.toggleAll} onDelete={() => { batch.selected.forEach((id) => removeHabit(id)); batch.cancel() }} onCancel={batch.cancel} />
+        )}
         {habits.length === 0 ? (
           <div className="card flex flex-col items-center gap-3 p-8" style={{ background: 'var(--surface-high)' }}>
             <Sparkles size={28} strokeWidth={1.75} style={{ color: 'var(--text3)' }} />
@@ -147,7 +152,12 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
           </div>
         ) : (
           habits.map((h) => (
-            <div key={h.id} className="card flex flex-col gap-3 p-5" onPointerDown={(e) => { if ((e.target as HTMLElement).closest('button')) return; lp.start(h) }} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+            <div key={h.id} className="card flex flex-col gap-3 p-5" style={{ outline: batch.active ? (batch.selected.has(h.id) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }} onClick={() => batch.active && batch.toggle(h.id)} onPointerDown={(e) => { if (batch.active || (e.target as HTMLElement).closest('button')) return; lp.start(h) }} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+              {batch.active && (
+                <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(h.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(h.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(h.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  {batch.selected.has(h.id) && <Check size={12} strokeWidth={2.5} />}
+                </span>
+              )}
               <div className="flex items-center gap-3">
                 <span style={{ width: 12, height: 12, borderRadius: 4, background: h.color, flexShrink: 0 }} />
                 <div className="min-w-0 flex-1">
@@ -496,6 +506,7 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
           actions={[
             { label: '编辑', onClick: () => openEdit(menu) },
             { label: '删除', danger: true, confirm: true, confirmMessage: '确认删除？将连带删除该习惯的所有排期。', onClick: () => removeHabit(menu.id) },
+            { label: '批量选择', onClick: () => batch.start() },
           ]}
         />
       )}

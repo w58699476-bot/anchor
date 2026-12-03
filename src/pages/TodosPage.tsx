@@ -7,6 +7,7 @@ import type { TaskDraft } from './shared'
 import type { Task } from '../types'
 import { useLongPress } from '../useLongPress'
 import { LongPressMenu } from '../components/LongPressMenu'
+import { BatchBar, useBatchSelect } from '../components/BatchBar'
 
 function center(el: HTMLElement) {
   const r = el.getBoundingClientRect()
@@ -19,6 +20,7 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
   const [menu, setMenu] = useState<null | { task: Task }>(null)
   const [editTask, setEditTask] = useState<Task | null>(null)
   const lp = useLongPress<Task>((t) => setMenu({ task: t }))
+  const batch = useBatchSelect(tasks.map((t) => t.id))
   const sorted = sortTasks(tasks)
   const periodic = sorted.filter((t) => t.type === 'periodic')
   const single = sorted.filter((t) => t.type === 'single')
@@ -36,13 +38,19 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
     return (
       <div
         key={t.id}
-        className={`task-card ${dl.urgent && !done ? 'breathe-urgent' : ''}`}
-        onClick={(e) => (done ? undoTask(t.id) : completeTask(t.id, center(e.currentTarget)))}
-        onPointerDown={() => lp.start(t)}
+        className={`task-card ${dl.urgent && !done && !batch.active ? 'breathe-urgent' : ''}`}
+        onClick={(e) => (batch.active ? batch.toggle(t.id) : (done ? undoTask(t.id) : completeTask(t.id, center(e.currentTarget))))}
+        onPointerDown={() => !batch.active && lp.start(t)}
         onPointerUp={lp.cancel}
         onPointerLeave={lp.cancel}
         role="button"
+        style={batch.active ? { outline: batch.selected.has(t.id) ? '2px solid var(--primary)' : '1px solid var(--border)' } : undefined}
       >
+        {batch.active && (
+          <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(t.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(t.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(t.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            {batch.selected.has(t.id) && <Check size={12} strokeWidth={2.5} />}
+          </span>
+        )}
         <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
         <div className="min-w-0 flex-1">
           <div className="t-card" style={{ textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.55 : 1 }}>{t.title}</div>
@@ -69,6 +77,16 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
       <div className="flex flex-col gap-3 pt-2">
         {editing && <TaskEditor onAdd={addFromEditor} onCancel={() => setEditing(false)} />}
 
+        {batch.active && (
+          <BatchBar
+            count={batch.selected.size}
+            allSelected={batch.allSelected}
+            onToggleAll={batch.toggleAll}
+            onDelete={() => { batch.selected.forEach((id) => removeTask(id)); batch.cancel() }}
+            onCancel={batch.cancel}
+          />
+        )}
+
         <div className="flex flex-col gap-2">
           {periodic.length > 0 && (
             <>
@@ -92,6 +110,7 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
           actions={[
             { label: '编辑', onClick: () => setEditTask(menu.task) },
             { label: '删除', danger: true, confirm: true, onClick: () => removeTask(menu.task.id) },
+            { label: '批量选择', onClick: () => batch.start() },
           ]}
         />
       )}

@@ -347,7 +347,7 @@ export async function generateCustomInspiration(
 
 /* ---------------- AI 指挥口：意图识别与预览草拟 ---------------- */
 
-export type CommandIntent = 'task' | 'habit' | 'schedule' | 'navigate' | 'guard'
+export type CommandIntent = 'task' | 'habit' | 'schedule' | 'navigate' | 'guard' | 'chat'
 
 export type HabitQuestionField = 'slot' | 'time' | 'weekdays' | 'unit' | 'normalValue' | 'fallbackValue'
 
@@ -393,6 +393,7 @@ export type CommandResult =
   | { intent: 'navigate'; target: string; launchPackage?: string }
   | { intent: 'guard'; message: string; target: string }
   | { intent: 'unknown'; message: string }
+  | { intent: 'chat'; reply: string; local?: boolean }
 
 const UNIT_ALIASES: Record<string, string> = {
   单词: '词', 词: '词', 页: '页', 次: '次', 分钟: '分钟', 小时: '小时',
@@ -626,7 +627,9 @@ export async function parseCommand(key: string, text: string, forceIntent?: 'tas
   switch (intent) {
     case 'navigate': {
       const target = matchNavigate(t)
-      return target ? { intent: 'navigate', target } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
+      if (target) return { intent: 'navigate', target }
+      const chat = await chatReply(key, t, history)
+      return { intent: 'chat', ...chat }
     }
     case 'guard':
       return { intent: 'guard', message: '限额、拦截与冷静期属于应用监控的防沉迷设置，我不能直接帮你改，但可以带你过去。', target: 'monitor' }
@@ -641,11 +644,46 @@ export async function parseCommand(key: string, text: string, forceIntent?: 'tas
       const tasks = await parseOrSplitTasks(key, t, history)
       // 排日程统一按一次性任务预览与落库，periodic 一律转 single
       const singles = tasks.map((task) => ({ ...task, type: 'single' as const, weekdays: [], parity: 'every' as const }))
-      return singles.length ? { intent: 'schedule', tasks: singles, local } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
+      if (singles.length) return { intent: 'schedule', tasks: singles, local }
+      const chat = await chatReply(key, t, history)
+      return { intent: 'chat', ...chat }
     }
     default: {
       const tasks = await parseOrSplitTasks(key, t, history)
-      return tasks.length ? { intent: 'task', tasks, local } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
+      if (tasks.length) return { intent: 'task', tasks, local }
+      const chat = await chatReply(key, t, history)
+      return { intent: 'chat', ...chat }
     }
+  }
+}
+
+function localChatReply(): string {
+  return '我先记下了。你可以说得更具体一点，比如「明天下午 3 点提醒我开会」，我就能直接帮你安排。'
+}
+
+/** 纯聊天/问答：先像人一样回应，不强行出任务卡 */
+export async function chatReply(key: string, text: string, history?: string): Promise<{ reply: string; local: boolean }> {
+  if (!key) return { reply: localChatReply(), local: true }
+  try {
+    const res = await fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: 'deepseek-chat',
+        messages: [
+          { role: 'system', content: '你是 Anchor 的习惯与效率助理，用简短自然的中文回应。能落地成任务/习惯/日程的，说明你会怎么做；否则就正常聊天、给建议，或追问缺失的信息。绝不编造结果。' },
+          { role: 'user', content: history ? `之前对话：${history}\n现在这句话：${text}` : text },
+        ],
+        temperature: 0.6,
+        max_tokens: 300,
+        stream: false,
+      }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const data = await res.json()
+    const reply = String(data?.choices?.[0]?.message?.content ?? '').trim()
+    return reply ? { reply, local: false } : { reply: localChatReply(), local: true }
+  } catch {
+    return { reply: localChatReply(), local: true }
   }
 }
