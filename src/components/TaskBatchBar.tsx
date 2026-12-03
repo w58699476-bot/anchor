@@ -13,6 +13,7 @@ export function TaskBatchBar({
   onMarkDone,
   onMarkUndone,
   onEditDeadline,
+  hideDelete,
 }: {
   count: number
   unfinishedCount: number
@@ -25,6 +26,7 @@ export function TaskBatchBar({
   onMarkDone: () => void
   onMarkUndone: () => void
   onEditDeadline: (date: string) => void
+  hideDelete?: boolean
 }) {
   const [confirming, setConfirming] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -48,10 +50,12 @@ export function TaskBatchBar({
           <Bell size={18} strokeWidth={1.75} style={{ color: 'var(--text2)' }} />
           <span className="t-small" style={{ color: 'var(--text2)' }}>提醒</span>
         </button>
-        <button onClick={() => setConfirming(true)} disabled={count === 0} className="flex flex-col items-center gap-0.5" style={{ flex: 1, opacity: count === 0 ? 0.35 : 1, background: 'none', border: 'none' }}>
-          <Trash2 size={18} strokeWidth={1.75} style={{ color: '#B3261E' }} />
-          <span className="t-small" style={{ color: '#B3261E' }}>删除</span>
-        </button>
+        {!hideDelete && (
+          <button onClick={() => setConfirming(true)} disabled={count === 0} className="flex flex-col items-center gap-0.5" style={{ flex: 1, opacity: count === 0 ? 0.35 : 1, background: 'none', border: 'none' }}>
+            <Trash2 size={18} strokeWidth={1.75} style={{ color: '#B3261E' }} />
+            <span className="t-small" style={{ color: '#B3261E' }}>删除</span>
+          </button>
+        )}
         <button onClick={() => setMoreOpen(true)} disabled={count === 0} className="flex flex-col items-center gap-0.5" style={{ flex: 1, opacity: count === 0 ? 0.35 : 1, background: 'none', border: 'none' }}>
           <MoreHorizontal size={18} strokeWidth={1.75} style={{ color: 'var(--text2)' }} />
           <span className="t-small" style={{ color: 'var(--text2)' }}>更多</span>

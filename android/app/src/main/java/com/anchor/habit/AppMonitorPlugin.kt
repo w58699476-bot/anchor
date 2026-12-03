@@ -329,27 +329,46 @@ class AppMonitorPlugin : Plugin() {
             val title = call.getString("title") ?: "任务提醒"
             val at = call.getLong("at") ?: throw Exception("缺少时间")
             val repeat = call.getString("repeat") ?: "once"
+            val method = call.getString("method") ?: "notification"
+            val useAlarm = method == "alarm"
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val intent = Intent(context, ReminderReceiver::class.java).apply {
-                action = "com.anchor.habit.REMIND"
-                putExtra("id", id)
-                putExtra("title", title)
-            }
             val reqCode = id.hashCode()
-            val pi = PendingIntent.getBroadcast(context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val interval = when (repeat) {
                 "daily" -> AlarmManager.INTERVAL_DAY
                 "weekly" -> AlarmManager.INTERVAL_DAY * 7
                 else -> 0L
             }
-            if (interval == 0L) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-                } else {
-                    am.setExact(AlarmManager.RTC_WAKEUP, at, pi)
+            if (useAlarm) {
+                // 闹钟：全屏提醒，走系统闹钟通道（setAlarmClock，免 SCHEDULE_EXACT_ALARM）
+                val fullIntent = Intent(context, ReminderAlarmActivity::class.java).apply {
+                    putExtra("id", id)
+                    putExtra("title", title)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
+                val pi = PendingIntent.getActivity(context, reqCode, fullIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                if (interval == 0L) am.setAlarmClock(AlarmManager.AlarmClockInfo(at, pi), pi)
+                else am.setRepeating(AlarmManager.RTC_WAKEUP, at, interval, pi)
             } else {
-                am.setRepeating(AlarmManager.RTC_WAKEUP, at, interval, pi)
+                // 通知：精确排期，拿不到精确权限时降级为普通 set()
+                val intent = Intent(context, ReminderReceiver::class.java).apply {
+                    action = "com.anchor.habit.REMIND"
+                    putExtra("id", id)
+                    putExtra("title", title)
+                }
+                val pi = PendingIntent.getBroadcast(context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                if (interval == 0L) {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                        } else {
+                            am.setExact(AlarmManager.RTC_WAKEUP, at, pi)
+                        }
+                    } catch (e: SecurityException) {
+                        am.set(AlarmManager.RTC_WAKEUP, at, pi)
+                    }
+                } else {
+                    am.setRepeating(AlarmManager.RTC_WAKEUP, at, interval, pi)
+                }
             }
             val ret = JSObject()
             ret.put("ok", true)
@@ -364,14 +383,46 @@ class AppMonitorPlugin : Plugin() {
         try {
             val id = call.getString("id") ?: throw Exception("缺少 id")
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val intent = Intent(context, ReminderReceiver::class.java).apply { action = "com.anchor.habit.REMIND" }
-            val pi = PendingIntent.getBroadcast(context, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            am.cancel(pi)
+            val reqCode = id.hashCode()
+            val bIntent = Intent(context, ReminderReceiver::class.java).apply { action = "com.anchor.habit.REMIND" }
+            val bPi = PendingIntent.getBroadcast(context, reqCode, bIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            am.cancel(bPi)
+            val aIntent = Intent(context, ReminderAlarmActivity::class.java).apply { putExtra("id", id); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            val aPi = PendingIntent.getActivity(context, reqCode, aIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            am.cancel(aPi)
             val ret = JSObject()
             ret.put("ok", true)
             call.resolve(ret)
         } catch (e: Exception) {
             call.reject("取消提醒失败", e)
+        }
+    }
+
+    @PluginMethod
+    fun canScheduleExactAlarms(call: PluginCall) {
+        val ret = JSObject()
+        ret.put(
+            "can",
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).canScheduleExactAlarms()
+            } else {
+                true
+            },
+        )
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun requestExactAlarmPermission(call: PluginCall) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")),
+                )
+            }
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("无法打开精确闹钟设置", e)
         }
     }
 

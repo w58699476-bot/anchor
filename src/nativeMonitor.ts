@@ -63,6 +63,8 @@ interface AppMonitorNative {
   fetchUrl(options: { url: string }): Promise<{ body: string }>
   scheduleReminder(options: { id: string; title: string; at: number; repeat: string; method: string }): Promise<{ ok: boolean }>
   cancelReminder(options: { id: string }): Promise<{ ok: boolean }>
+  canScheduleExactAlarms(): Promise<{ can: boolean }>
+  requestExactAlarmPermission(): Promise<void>
 }
 
 const AppMonitor = registerPlugin<AppMonitorNative>('AppMonitor')
@@ -253,5 +255,26 @@ export async function cancelReminder(id: string): Promise<boolean> {
     return r.ok
   } catch {
     return false
+  }
+}
+
+/** 是否可排精确闹钟（Android 12+ 需 SCHEDULE_EXACT_ALARM） */
+export async function canScheduleExactAlarms(): Promise<boolean> {
+  if (!isNative()) return true
+  try {
+    const r = await AppMonitor.canScheduleExactAlarms()
+    return r.can
+  } catch {
+    return true
+  }
+}
+
+/** 打开系统精确闹钟授权页 */
+export async function requestExactAlarmPermission(): Promise<void> {
+  if (!isNative()) return
+  try {
+    await AppMonitor.requestExactAlarmPermission()
+  } catch {
+    /* ignore */
   }
 }

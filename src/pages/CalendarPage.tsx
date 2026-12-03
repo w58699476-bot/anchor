@@ -1,11 +1,14 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ScheduledHabit, Task } from '../types'
 import { useApp } from '../store'
 import { PageShell, TaskEditor, TaskDraft, dayStr, isDueOn, effectiveTime, WEEKDAYS } from './shared'
 import { vibrate } from '../nativeMonitor'
 import { taskColorById } from '../data'
 import { TaskColorPicker } from '../components/TaskColorPicker'
+import { useBatchSelect } from '../components/BatchBar'
+import { TaskBatchBar } from '../components/TaskBatchBar'
+import { TaskReminderEditor } from '../components/TaskReminderEditor'
 
 type CalView = 'month' | 'week' | 'year'
 
@@ -57,7 +60,8 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [editingDraft, setEditingDraft] = useState<Partial<TaskDraft> | null>(null)
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
-  const [colorTaskId, setColorTaskId] = useState<string | null>(null)
+  const [colorTarget, setColorTarget] = useState<string[] | null>(null)
+  const [remindTarget, setRemindTarget] = useState<string[] | null>(null)
   const [confirming, setConfirming] = useState(false)
   const longPressTimer = useRef<number | null>(null)
   const swipeStartX = useRef<number | null>(null)
@@ -196,16 +200,22 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   ) : null)
 
   const renderItem = (it: CalItem, idx: number, isToday: boolean) => {
+    const selectable = batch.active && it.kind === 'task'
     return (
-      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '12px 14px', opacity: it.done ? 0.55 : 1 }} onPointerDown={(e) => startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
+      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '12px 14px', opacity: it.done ? 0.55 : 1, outline: selectable ? (batch.selected.has(it.id) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }} onClick={() => selectable && batch.toggle(it.id)} onPointerDown={(e) => !batch.active && startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
+        {selectable && (
+          <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(it.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(it.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(it.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            {batch.selected.has(it.id) && <Check size={12} strokeWidth={2.5} />}
+          </span>
+        )}
         <span style={{ width: 8, height: 8, borderRadius: '50%', background: it.kind === 'task' ? (taskColorById(tasks.find((x) => x.id === it.id)?.color)?.bar ?? '#0B57D0') : '#137333', flexShrink: 0 }} />
-        <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
+        <div className="min-w-0 flex-1" onClick={() => { if (!isToday && !batch.active) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
           <span className="t-body" style={{ color: 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {it.title}
           </span>
           {it.time && <span className="t-small tabular" style={{ color: 'var(--text3)' }}>{it.time}</span>}
         </div>
-        {isToday ? (
+        {!batch.active && (isToday ? (
           it.done ? (
             <button className="chip" style={{ padding: '4px 8px' }} onClick={() => (it.kind === 'task' ? undoTask(it.id) : undoScheduledHabit(it.id))}>回退</button>
           ) : (
@@ -224,7 +234,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
           )
         ) : (
           <button className="chip" style={{ padding: '4px 8px' }} onClick={() => openAdjust(it)}>调整</button>
-        )}
+        ))}
       </div>
     )
   }
@@ -232,8 +242,25 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   // 选中那天的完整列表（周/月共用）
   const selItems = itemsForDate(selected)
   const selIsToday = dayStr(selected) === todayStr
+  const batch = useBatchSelect(selItems.filter((it) => it.kind === 'task').map((it) => it.id))
   const renderDayList = () => (
     <div className="card flex flex-col gap-2 p-4">
+      {batch.active && (
+        <TaskBatchBar
+          count={batch.selected.size}
+          unfinishedCount={selItems.filter((it) => it.kind === 'task' && batch.selected.has(it.id) && !it.done).length}
+          allSelected={batch.allSelected}
+          onToggleAll={batch.toggleAll}
+          onCancel={batch.cancel}
+          onColor={() => setColorTarget(Array.from(batch.selected))}
+          onRemind={() => setRemindTarget(Array.from(batch.selected))}
+          onDelete={() => {}}
+          onMarkDone={() => { batch.selected.forEach((id) => updateTask(id, { done: true, lastDoneAt: Date.now() })); batch.cancel() }}
+          onMarkUndone={() => { batch.selected.forEach((id) => updateTask(id, { done: false, lastDoneAt: undefined })); batch.cancel() }}
+          onEditDeadline={(date) => { batch.selected.forEach((id) => updateTask(id, { deadline: date })); batch.cancel() }}
+          hideDelete
+        />
+      )}
       <div className="flex items-center justify-between">
         <span className="t-card" style={{ color: 'var(--text)', fontWeight: 600 }}>
           {selected.getMonth() + 1} 月 {selected.getDate()} 日 · 周{WEEKDAYS[selected.getDay()]}
@@ -424,7 +451,10 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
             }}>编辑</button>
 
             {adjust.kind === 'task' && (
-              <button className="chip" onClick={() => { setColorTaskId(adjust.refId); setAdjust(null) }}>颜色</button>
+              <>
+                <button className="chip" onClick={() => { setColorTarget([adjust.refId]); setAdjust(null) }}>颜色</button>
+                <button className="chip" onClick={() => { batch.start(); setAdjust(null) }}>批量选择</button>
+              </>
             )}
 
             <div className="flex items-center gap-2">
@@ -472,12 +502,16 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
         </div>
       )}
 
-      {colorTaskId && (
+      {colorTarget && (
         <TaskColorPicker
-          current={tasks.find((t) => t.id === colorTaskId)?.color}
-          onConfirm={(color) => { updateTask(colorTaskId, { color }); setColorTaskId(null) }}
-          onClose={() => setColorTaskId(null)}
+          current={colorTarget.length === 1 ? tasks.find((t) => t.id === colorTarget[0])?.color : undefined}
+          onConfirm={(color) => { colorTarget.forEach((id) => updateTask(id, { color })); setColorTarget(null) }}
+          onClose={() => setColorTarget(null)}
         />
+      )}
+
+      {remindTarget && (
+        <TaskReminderEditor ids={remindTarget} onClose={() => setRemindTarget(null)} />
       )}
     </div>
   )

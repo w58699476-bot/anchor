@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useApp } from '../store'
+import { canScheduleExactAlarms, requestExactAlarmPermission } from '../nativeMonitor'
 
 function toLocalInput(ts: number): string {
   const d = new Date(ts)
@@ -13,10 +14,24 @@ export function TaskReminderEditor({ ids, onClose }: { ids: string[]; onClose: (
   const [at, setAt] = useState(() => first?.reminder?.at ? toLocalInput(first.reminder.at) : toLocalInput(Date.now() + 3600000))
   const [repeat, setRepeat] = useState<'once' | 'daily' | 'weekly'>(first?.reminder?.repeat ?? 'once')
   const [method, setMethod] = useState<'notification' | 'alarm'>(first?.reminder?.method ?? 'notification')
+  const [hint, setHint] = useState<string | null>(null)
 
-  const save = () => {
+  const save = async () => {
+    let m = method
+    if (method === 'alarm') {
+      const can = await canScheduleExactAlarms()
+      if (!can) {
+        await requestExactAlarmPermission()
+        const can2 = await canScheduleExactAlarms()
+        if (!can2) {
+          setMethod('notification')
+          setHint('未获得精确闹钟权限，已降级为通知提醒')
+          return
+        }
+      }
+    }
     const ts = new Date(at).getTime()
-    ids.forEach((id) => updateTask(id, { reminder: { at: ts, repeat, method } }))
+    ids.forEach((id) => updateTask(id, { reminder: { at: ts, repeat, method: m } }))
     onClose()
   }
 
@@ -53,10 +68,11 @@ export function TaskReminderEditor({ ids, onClose }: { ids: string[]; onClose: (
         <div className="flex flex-col gap-2" style={{ marginTop: 22 }}>
           <span className="t-label" style={{ color: 'var(--text2)' }}>提醒方式</span>
           {([['notification', '通知提醒'], ['alarm', '闹钟提醒']] as const).map(([m, label]) => (
-            <button key={m} className="chip" style={{ textAlign: 'left', background: method === m ? 'var(--nav-pill)' : undefined, color: method === m ? 'var(--primary)' : undefined }} onClick={() => setMethod(m)}>
+            <button key={m} className="chip" style={{ textAlign: 'left', background: method === m ? 'var(--nav-pill)' : undefined, color: method === m ? 'var(--primary)' : undefined }} onClick={() => { setMethod(m); setHint(null) }}>
               {label}
             </button>
           ))}
+          {hint && <p className="t-small" style={{ color: '#8D5B00' }}>{hint}</p>}
         </div>
 
         <button className="chip self-start" style={{ color: '#B3261E', marginTop: 22 }} onClick={clear}>移除提醒</button>
