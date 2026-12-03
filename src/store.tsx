@@ -30,7 +30,7 @@ import {
   WISH_PRESETS,
 } from './data'
 import { isTaskDoneToday } from './pages/shared'
-import { vibrate } from './nativeMonitor'
+import { vibrate, scheduleReminder, cancelReminder } from './nativeMonitor'
 
 const STORAGE_KEY = 'anchor.state.v1'
 
@@ -420,11 +420,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       tasks: [{ ...data, id: uid(), done: false, doneDays: 0, createdAt: Date.now() }, ...s.tasks],
     }))
 
-  const updateTask = (id: string, patch: Partial<Task>) =>
-    setState((s) => ({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))
+  const updateTask = (id: string, patch: Partial<Task>) => {
+    const t = state.tasks.find((x) => x.id === id)
+    if ('reminder' in patch) {
+      if (t?.reminder) cancelReminder(id)
+      if (patch.reminder) scheduleReminder({ id, title: (patch.title ?? t?.title) || '任务', at: patch.reminder.at, repeat: patch.reminder.repeat, method: patch.reminder.method })
+    }
+    setState((s) => ({ ...s, tasks: s.tasks.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))
+  }
 
-  const removeTask = (id: string) =>
-    setState((s) => ({ ...s, tasks: s.tasks.filter((t) => t.id !== id) }))
+  const removeTask = (id: string) => {
+    const t = state.tasks.find((x) => x.id === id)
+    if (t?.reminder) cancelReminder(id)
+    setState((s) => ({ ...s, tasks: s.tasks.filter((x) => x.id !== id) }))
+  }
 
   const completeTask = (id: string, from: { x: number; y: number }) => {
     const t = state.tasks.find((x) => x.id === id)
@@ -445,6 +454,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     })
     showTaskToast(id, t.title)
     haptic()
+    if (t.reminder?.repeat === 'once') cancelReminder(id)
   }
 
   const undoTask = (id: string) => {

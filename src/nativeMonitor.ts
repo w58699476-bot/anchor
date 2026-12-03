@@ -61,6 +61,8 @@ interface AppMonitorNative {
   downloadAndInstallApk(options: { url: string }): Promise<void>
   addListener(eventName: 'apkDownloadProgress', listenerFunc: (data: { percent: number }) => void): Promise<PluginListenerHandle>
   fetchUrl(options: { url: string }): Promise<{ body: string }>
+  scheduleReminder(options: { id: string; title: string; at: number; repeat: string; method: string }): Promise<{ ok: boolean }>
+  cancelReminder(options: { id: string }): Promise<{ ok: boolean }>
 }
 
 const AppMonitor = registerPlugin<AppMonitorNative>('AppMonitor')
@@ -230,4 +232,26 @@ export async function fetchRemoteText(url: string): Promise<string> {
   }
   const r = await AppMonitor.fetchUrl({ url })
   return r.body
+}
+
+/** 安排任务提醒（原生 AlarmManager + 通知 / 精确闹钟） */
+export async function scheduleReminder(opts: { id: string; title: string; at: number; repeat: 'once' | 'daily' | 'weekly'; method: 'notification' | 'alarm' }): Promise<boolean> {
+  if (!isNative()) return false
+  try {
+    const r = await AppMonitor.scheduleReminder({ id: opts.id, title: opts.title, at: opts.at, repeat: opts.repeat, method: opts.method })
+    return r.ok
+  } catch {
+    return false
+  }
+}
+
+/** 取消任务提醒 */
+export async function cancelReminder(id: string): Promise<boolean> {
+  if (!isNative()) return false
+  try {
+    const r = await AppMonitor.cancelReminder({ id })
+    return r.ok
+  } catch {
+    return false
+  }
 }

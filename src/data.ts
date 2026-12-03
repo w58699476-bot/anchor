@@ -20,6 +20,19 @@ export const QUADRANTS: Record<Quadrant, { label: string; color: string }> = {
 
 export const QUADRANT_ORDER: Quadrant[] = ['q1', 'q2', 'q3', 'q4']
 
+/* ---------------- Task colors ---------------- */
+export const TASK_COLORS: { id: string; label: string; bar: string; bg: string }[] = [
+  { id: 'yellow', label: '淡黄', bar: '#D9A916', bg: '#FBF0C9' },
+  { id: 'green', label: '淡绿', bar: '#3E9E4A', bg: '#DEF0DA' },
+  { id: 'blue', label: '淡蓝', bar: '#3A74D0', bg: '#DCEAFB' },
+  { id: 'orange', label: '淡橙', bar: '#DD8530', bg: '#FBE6D2' },
+  { id: 'pink', label: '淡粉', bar: '#D65786', bg: '#FBDCE5' },
+]
+
+export function taskColorById(id?: string) {
+  return TASK_COLORS.find((c) => c.id === id)
+}
+
 /* ---------------- Themes ---------------- */
 export const THEMES: Record<ThemeId, { label: string; hint: string }> = {
   system: { label: '系统', hint: '跟随系统' },

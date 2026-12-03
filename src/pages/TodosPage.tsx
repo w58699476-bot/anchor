@@ -1,13 +1,16 @@
 import React, { useState } from 'react'
 import { Check, Coins, X } from 'lucide-react'
-import { QUADRANTS } from '../data'
+import { QUADRANTS, taskColorById } from '../data'
 import { useApp } from '../store'
 import { PageShell, TaskEditor, deadlineLabel, isTaskDoneToday, sortTasks, WEEKDAYS, dayStr } from './shared'
 import type { TaskDraft } from './shared'
 import type { Task } from '../types'
 import { useLongPress } from '../useLongPress'
 import { LongPressMenu } from '../components/LongPressMenu'
-import { BatchBar, useBatchSelect } from '../components/BatchBar'
+import { useBatchSelect } from '../components/BatchBar'
+import { TaskBatchBar } from '../components/TaskBatchBar'
+import { TaskColorPicker } from '../components/TaskColorPicker'
+import { TaskReminderEditor } from '../components/TaskReminderEditor'
 
 function center(el: HTMLElement) {
   const r = el.getBoundingClientRect()
@@ -21,6 +24,8 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
   const [editTask, setEditTask] = useState<Task | null>(null)
   const lp = useLongPress<Task>((t) => setMenu({ task: t }))
   const batch = useBatchSelect(tasks.map((t) => t.id))
+  const [colorTarget, setColorTarget] = useState<string[] | null>(null)
+  const [remindTarget, setRemindTarget] = useState<string[] | null>(null)
   const sorted = sortTasks(tasks)
   const periodic = sorted.filter((t) => t.type === 'periodic')
   const single = sorted.filter((t) => t.type === 'single')
@@ -44,14 +49,14 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
         onPointerUp={lp.cancel}
         onPointerLeave={lp.cancel}
         role="button"
-        style={batch.active ? { outline: batch.selected.has(t.id) ? '2px solid var(--primary)' : '1px solid var(--border)' } : undefined}
+        style={batch.active ? { outline: batch.selected.has(t.id) ? '2px solid var(--primary)' : '1px solid var(--border)' } : t.color ? { background: taskColorById(t.color)?.bg } : undefined}
       >
         {batch.active && (
           <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(t.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(t.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(t.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             {batch.selected.has(t.id) && <Check size={12} strokeWidth={2.5} />}
           </span>
         )}
-        <span className="quad-bar" style={{ background: QUADRANTS[t.quadrant].color }} />
+        <span className="quad-bar" style={{ background: taskColorById(t.color)?.bar ?? QUADRANTS[t.quadrant].color }} />
         <div className="min-w-0 flex-1">
           <div className="t-card" style={{ textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.55 : 1 }}>{t.title}</div>
           <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
@@ -78,12 +83,18 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
         {editing && <TaskEditor onAdd={addFromEditor} onCancel={() => setEditing(false)} />}
 
         {batch.active && (
-          <BatchBar
+          <TaskBatchBar
             count={batch.selected.size}
+            unfinishedCount={tasks.filter((t) => batch.selected.has(t.id) && !isTaskDoneToday(t, new Date())).length}
             allSelected={batch.allSelected}
             onToggleAll={batch.toggleAll}
-            onDelete={() => { batch.selected.forEach((id) => removeTask(id)); batch.cancel() }}
             onCancel={batch.cancel}
+            onColor={() => setColorTarget(Array.from(batch.selected))}
+            onRemind={() => setRemindTarget(Array.from(batch.selected))}
+            onDelete={() => { batch.selected.forEach((id) => removeTask(id)); batch.cancel() }}
+            onMarkDone={() => { batch.selected.forEach((id) => updateTask(id, { done: true, lastDoneAt: Date.now() })); batch.cancel() }}
+            onMarkUndone={() => { batch.selected.forEach((id) => updateTask(id, { done: false, lastDoneAt: undefined })); batch.cancel() }}
+            onEditDeadline={(date) => { batch.selected.forEach((id) => updateTask(id, { deadline: date })); batch.cancel() }}
           />
         )}
 
@@ -109,6 +120,7 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
           onClose={() => setMenu(null)}
           actions={[
             { label: '编辑', onClick: () => setEditTask(menu.task) },
+            { label: '颜色', onClick: () => setColorTarget([menu.task.id]) },
             { label: '删除', danger: true, confirm: true, onClick: () => removeTask(menu.task.id) },
             { label: '批量选择', onClick: () => batch.start() },
           ]}
@@ -119,6 +131,18 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
         <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', overflowY: 'auto', padding: 16 }}>
           <TaskEditor initialType="single" initialDraft={editTask} onAdd={(d) => { updateTask(editTask.id, d); setEditTask(null) }} onCancel={() => setEditTask(null)} />
         </div>
+      )}
+
+      {colorTarget && (
+        <TaskColorPicker
+          current={colorTarget.length === 1 ? tasks.find((t) => t.id === colorTarget[0])?.color : undefined}
+          onConfirm={(color) => { colorTarget.forEach((id) => updateTask(id, { color })); setColorTarget(null) }}
+          onClose={() => setColorTarget(null)}
+        />
+      )}
+
+      {remindTarget && (
+        <TaskReminderEditor ids={remindTarget} onClose={() => setRemindTarget(null)} />
       )}
     </PageShell>
   )

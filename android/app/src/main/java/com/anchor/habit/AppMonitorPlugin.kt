@@ -1,7 +1,9 @@
 package com.anchor.habit
 
+import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -318,6 +320,59 @@ class AppMonitorPlugin : Plugin() {
             ret.put("applied", false)
         }
         call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun scheduleReminder(call: PluginCall) {
+        try {
+            val id = call.getString("id") ?: throw Exception("缺少 id")
+            val title = call.getString("title") ?: "任务提醒"
+            val at = call.getLong("at") ?: throw Exception("缺少时间")
+            val repeat = call.getString("repeat") ?: "once"
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, ReminderReceiver::class.java).apply {
+                action = "com.anchor.habit.REMIND"
+                putExtra("id", id)
+                putExtra("title", title)
+            }
+            val reqCode = id.hashCode()
+            val pi = PendingIntent.getBroadcast(context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val interval = when (repeat) {
+                "daily" -> AlarmManager.INTERVAL_DAY
+                "weekly" -> AlarmManager.INTERVAL_DAY * 7
+                else -> 0L
+            }
+            if (interval == 0L) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                } else {
+                    am.setExact(AlarmManager.RTC_WAKEUP, at, pi)
+                }
+            } else {
+                am.setRepeating(AlarmManager.RTC_WAKEUP, at, interval, pi)
+            }
+            val ret = JSObject()
+            ret.put("ok", true)
+            call.resolve(ret)
+        } catch (e: Exception) {
+            call.reject("安排提醒失败", e)
+        }
+    }
+
+    @PluginMethod
+    fun cancelReminder(call: PluginCall) {
+        try {
+            val id = call.getString("id") ?: throw Exception("缺少 id")
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, ReminderReceiver::class.java).apply { action = "com.anchor.habit.REMIND" }
+            val pi = PendingIntent.getBroadcast(context, id.hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            am.cancel(pi)
+            val ret = JSObject()
+            ret.put("ok", true)
+            call.resolve(ret)
+        } catch (e: Exception) {
+            call.reject("取消提醒失败", e)
+        }
     }
 
     /**

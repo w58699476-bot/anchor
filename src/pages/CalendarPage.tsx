@@ -4,6 +4,8 @@ import type { ScheduledHabit, Task } from '../types'
 import { useApp } from '../store'
 import { PageShell, TaskEditor, TaskDraft, dayStr, isDueOn, effectiveTime, WEEKDAYS } from './shared'
 import { vibrate } from '../nativeMonitor'
+import { taskColorById } from '../data'
+import { TaskColorPicker } from '../components/TaskColorPicker'
 
 type CalView = 'month' | 'week' | 'year'
 
@@ -55,6 +57,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   const [editing, setEditing] = useState<null | 'single' | 'periodic'>(null)
   const [editingDraft, setEditingDraft] = useState<Partial<TaskDraft> | null>(null)
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
+  const [colorTaskId, setColorTaskId] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const longPressTimer = useRef<number | null>(null)
   const swipeStartX = useRef<number | null>(null)
@@ -195,7 +198,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   const renderItem = (it: CalItem, idx: number, isToday: boolean) => {
     return (
       <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '12px 14px', opacity: it.done ? 0.55 : 1 }} onPointerDown={(e) => startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
-        <span style={{ width: 8, height: 8, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', flexShrink: 0 }} />
+        <span style={{ width: 8, height: 8, borderRadius: '50%', background: it.kind === 'task' ? (taskColorById(tasks.find((x) => x.id === it.id)?.color)?.bar ?? '#0B57D0') : '#137333', flexShrink: 0 }} />
         <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
           <span className="t-body" style={{ color: 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {it.title}
@@ -420,6 +423,10 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
               }
             }}>编辑</button>
 
+            {adjust.kind === 'task' && (
+              <button className="chip" onClick={() => { setColorTaskId(adjust.refId); setAdjust(null) }}>颜色</button>
+            )}
+
             <div className="flex items-center gap-2">
               <input type="date" className="chip flex-1" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} style={{ color: 'var(--text)' }} />
               <button className="chip" disabled={!moveTo} style={{ background: moveTo ? 'var(--primary)' : 'var(--surface)', color: moveTo ? 'var(--primary-ink)' : 'var(--text3)' }} onClick={() => {
@@ -463,6 +470,14 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
             onCancel={() => { setEditing(null); setEditingDraft(null); setEditingTaskId(null) }}
           />
         </div>
+      )}
+
+      {colorTaskId && (
+        <TaskColorPicker
+          current={tasks.find((t) => t.id === colorTaskId)?.color}
+          onConfirm={(color) => { updateTask(colorTaskId, { color }); setColorTaskId(null) }}
+          onClose={() => setColorTaskId(null)}
+        />
       )}
     </div>
   )

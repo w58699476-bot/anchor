@@ -21,6 +21,12 @@ export type TaskType = 'single' | 'periodic'
 export type WeekParity = 'every' | 'odd' | 'even'
 export type Quadrant = 'q1' | 'q2' | 'q3' | 'q4'
 
+export interface TaskReminder {
+  at: number // 提醒时间戳（毫秒）
+  repeat: 'once' | 'daily' | 'weekly'
+  method: 'notification' | 'alarm'
+}
+
 export interface Task {
   id: string
   title: string
@@ -36,6 +42,8 @@ export interface Task {
   doneDays: number
   lastDoneAt?: number
   createdAt: number
+  color?: string // 任务颜色池 id（空/缺省 = 无色）
+  reminder?: TaskReminder
 }
 
 export type ThemeId = 'system' | 'light' | 'dark' | 'eye' | 'custom'
