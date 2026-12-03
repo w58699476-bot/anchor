@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import type { Quadrant, Task, WeekParity } from '../types'
 import { ArrowLeft } from 'lucide-react'
 import { QUADRANTS, QUADRANT_ORDER } from '../data'
+import { TimeWheelPicker, splitTime } from '../components/TimeWheelPicker'
 
 export function PageShell({
   title,
@@ -126,6 +127,7 @@ const EMPTY_DRAFT: TaskDraft = {
 }
 
 const MON_FIRST = [1, 2, 3, 4, 5, 6, 0]
+const pad = (n: number) => String(n).padStart(2, '0')
 
 export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onAdd: (d: TaskDraft) => void; onCancel: () => void; initialType?: 'single' | 'periodic'; initialDraft?: Partial<TaskDraft> }) {
   const [d, setD] = useState<TaskDraft>({ ...EMPTY_DRAFT, ...(initialDraft ?? {}), type: initialDraft?.type ?? initialType ?? EMPTY_DRAFT.type })
@@ -223,9 +225,14 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
             <div className="flex flex-col gap-1.5">
               <span className="t-label" style={{ color: 'var(--text3)' }}>逐日执行时间（未设置则继承统一时间）</span>
               {MON_FIRST.map((day) => (
-                <div key={day} className="flex items-center gap-2">
-                  <span className="t-label" style={{ width: 36 }}>周{WEEKDAYS[day]}</span>
-                  <input type="time" value={d.dayTimes?.[day] ?? d.execTime} onChange={(e) => setDayTime(day, e.target.value)} className="chip" style={{ color: 'var(--text)' }} />
+                <div key={day} className="flex flex-col gap-2">
+                  <span className="t-label" style={{ color: 'var(--text3)' }}>周{WEEKDAYS[day]}</span>
+                  <TimeWheelPicker
+                    hour={splitTime(d.dayTimes?.[day] ?? d.execTime).hour}
+                    minute={splitTime(d.dayTimes?.[day] ?? d.execTime).minute}
+                    onHour={(h) => setDayTime(day, `${pad(h)}:${pad(splitTime(d.dayTimes?.[day] ?? d.execTime).minute)}`)}
+                    onMinute={(m) => setDayTime(day, `${pad(splitTime(d.dayTimes?.[day] ?? d.execTime).hour)}:${pad(m)}`)}
+                  />
                 </div>
               ))}
             </div>
@@ -234,11 +241,16 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
       )}
 
       {/* time + deadline */}
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           <span className="t-label" style={{ color: 'var(--text2)' }}>执行时间</span>
-          <input type="time" value={d.execTime} onChange={(e) => setD((p) => ({ ...p, execTime: e.target.value }))} className="chip" style={{ color: 'var(--text)' }} />
-        </label>
+          <TimeWheelPicker
+            hour={splitTime(d.execTime).hour}
+            minute={splitTime(d.execTime).minute}
+            onHour={(h) => setD((p) => ({ ...p, execTime: `${pad(h)}:${pad(splitTime(d.execTime).minute)}` }))}
+            onMinute={(m) => setD((p) => ({ ...p, execTime: `${pad(splitTime(d.execTime).hour)}:${pad(m)}` }))}
+          />
+        </div>
         {d.type === 'single' && (
           <label className="flex items-center gap-2">
             <span className="t-label" style={{ color: 'var(--text2)' }}>截止日期</span>

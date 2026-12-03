@@ -6,6 +6,9 @@ import { PageShell, dayStr } from './shared'
 import { useLongPress } from '../useLongPress'
 import { LongPressMenu } from '../components/LongPressMenu'
 import { BatchBar, useBatchSelect } from '../components/BatchBar'
+import { TimeWheelPicker, splitTime } from '../components/TimeWheelPicker'
+
+const pad = (n: number) => String(n).padStart(2, '0')
 
 const SLOTS: { slot: ScheduleSlot; label: string }[] = [
   { slot: 'morning', label: '早晨' },
@@ -227,13 +230,11 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                       </div>
 
                       {timeFor === sch.id && (
-                        <input
-                          type="time"
-                          value={sch.timeTag ?? ''}
-                          onChange={(e) => updateScheduledTimeTag(sch.id, e.target.value)}
-                          className="chip"
-                          style={{ color: 'var(--text)', alignSelf: 'flex-start' }}
-                          autoFocus
+                        <TimeWheelPicker
+                          hour={splitTime(sch.timeTag || '').hour}
+                          minute={splitTime(sch.timeTag || '').minute}
+                          onHour={(h) => updateScheduledTimeTag(sch.id, `${pad(h)}:${pad(splitTime(sch.timeTag || '').minute)}`)}
+                          onMinute={(m) => updateScheduledTimeTag(sch.id, `${pad(splitTime(sch.timeTag || '').hour)}:${pad(m)}`)}
                         />
                       )}
                       {weekdaysFor === sch.id && (

@@ -356,6 +356,9 @@ interface AppContextValue {
   clearEncouragement: () => void
   showTaskToast: (id: string, title: string) => void
   clearTaskToast: () => void
+  hintToast: { id: string; text: string } | null
+  showHint: (text: string) => void
+  clearHint: () => void
   rescheduleReminders: () => void
   randomQuote: () => Quote
   randomValley: () => Quote
@@ -371,6 +374,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [fires, setFires] = useState<FireEvent[]>([])
   const [encouragement, setEncouragement] = useState<Encouragement | null>(null)
   const [taskToast, setTaskToast] = useState<{ id: string; title: string } | null>(null)
+  const [hintToast, setHintToast] = useState<{ id: string; text: string } | null>(null)
   const [nativeStatus, setNativeStatusState] = useState<NativeStatus>({ connected: false, error: null, syncedCount: 0 })
 
   const setNativeStatus = useCallback((patch: Partial<NativeStatus>) => setNativeStatusState((s) => ({ ...s, ...patch })), [])
@@ -1013,6 +1017,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const showTaskToast = useCallback((id: string, title: string) => setTaskToast({ id, title }), [])
   const clearTaskToast = useCallback(() => setTaskToast(null), [])
 
+  const showHint = useCallback((text: string) => setHintToast({ id: uid(), text }), [])
+  const clearHint = useCallback(() => setHintToast(null), [])
+
   const rescheduleReminders = useCallback(() => {
     const now = Date.now()
     state.tasks.forEach((t) => {
@@ -1155,6 +1162,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearEncouragement,
     showTaskToast,
     clearTaskToast,
+    hintToast,
+    showHint,
+    clearHint,
     rescheduleReminders,
     randomQuote,
     randomValley,
