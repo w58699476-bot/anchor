@@ -49,7 +49,7 @@ export function GrowthCurve({ checkinDates }: { checkinDates: string[] }) {
   const projPts: { x: number; y: number }[] = []
   for (let i = 0; i <= PROJ_N; i++) {
     const f = i / PROJ_N
-    const y = lastY + amp * (Math.exp(3.5 * f) - 1) / (Math.exp(3.5) - 1)
+    const y = lastY + amp * (Math.exp(8 * f) - 1) / (Math.exp(8) - 1)
     projPts.push({ x: lastX + f * horizon, y })
   }
   const projPath = `M ${px(lastX).toFixed(1)},${py(lastY).toFixed(1)} ` + projPts.slice(1).map((p) => `L ${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(' ')

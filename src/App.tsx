@@ -66,7 +66,7 @@ class OverlayErrorBoundary extends Component<{ onExit: () => void; children: Rea
 }
 
 export default function App() {
-  const { settings, monitoredApps, blockFlags, coins, spendCoins, extendDailyLimitByPackage, rolloverStreaks, setNativeStatus } = useApp()
+  const { settings, monitoredApps, blockFlags, coins, spendCoins, extendDailyLimitByPackage, rolloverStreaks, setNativeStatus, rescheduleReminders } = useApp()
   const [page, setPage] = useState<PageId>('today')
   const [overlay, setOverlay] = useState<OverlayId | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -152,6 +152,14 @@ export default function App() {
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [rolloverStreaks])
+
+  // 任务提醒：启动 + 切回前台时重新排上还没到时间、未取消的提醒
+  useEffect(() => {
+    rescheduleReminders()
+    const onVis = () => { if (document.visibilityState === 'visible') rescheduleReminders() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [rescheduleReminders])
 
   // 首次启动引导：原生环境冷启动即检测权限，未完成则弹出设置向导
   useEffect(() => {

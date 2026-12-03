@@ -109,7 +109,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
       const ov = dayOverrides.find((o) => o.kind === 'habit' && o.refId === sch.id && o.action === 'move' && o.toDate === d)
       if (ov) push({ kind: 'habit', id: sch.id, title: h.name, time: sch.timeTag, done: sch.completedDate === d, naturalDate: ov.date })
     }
-    return out
+    return out.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0))
   }
 
   const itemsByDate = useMemo(() => {
@@ -208,16 +208,21 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
             {batch.selected.has(it.id) && <Check size={12} strokeWidth={2.5} />}
           </span>
         )}
-        <span style={{ width: 8, height: 8, borderRadius: '50%', background: it.kind === 'task' ? (taskColorById(tasks.find((x) => x.id === it.id)?.color)?.bar ?? '#0B57D0') : '#137333', flexShrink: 0 }} />
+        <span style={{ width: 8, height: 8, borderRadius: '50%', background: it.done ? 'var(--border)' : (it.kind === 'task' ? (taskColorById(tasks.find((x) => x.id === it.id)?.color)?.bar ?? '#0B57D0') : '#137333'), flexShrink: 0 }} />
         <div className="min-w-0 flex-1" onClick={() => { if (!isToday && !batch.active) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
-          <span className="t-body" style={{ color: 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <span className="t-body" style={{ color: it.done ? 'var(--text3)' : 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {it.title}
           </span>
           {it.time && <span className="t-small tabular" style={{ color: 'var(--text3)' }}>{it.time}</span>}
         </div>
         {!batch.active && (isToday ? (
           it.done ? (
-            <button className="chip" style={{ padding: '4px 8px' }} onClick={() => (it.kind === 'task' ? undoTask(it.id) : undoScheduledHabit(it.id))}>回退</button>
+            <span
+              onClick={(e) => { e.stopPropagation(); if (it.kind === 'task') undoTask(it.id); else undoScheduledHabit(it.id) }}
+              style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--primary)', color: 'var(--primary-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer' }}
+            >
+              <Check size={14} strokeWidth={2.5} />
+            </span>
           ) : (
             <button
               className="chip"

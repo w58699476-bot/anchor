@@ -49,16 +49,16 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
         onPointerUp={lp.cancel}
         onPointerLeave={lp.cancel}
         role="button"
-        style={batch.active ? { outline: batch.selected.has(t.id) ? '2px solid var(--primary)' : '1px solid var(--border)' } : t.color ? { background: taskColorById(t.color)?.bg } : undefined}
+        style={batch.active ? { outline: batch.selected.has(t.id) ? '2px solid var(--primary)' : '1px solid var(--border)' } : done ? { background: '#F1F3F4' } : t.color ? { background: taskColorById(t.color)?.bg } : undefined}
       >
         {batch.active && (
           <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(t.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(t.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(t.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             {batch.selected.has(t.id) && <Check size={12} strokeWidth={2.5} />}
           </span>
         )}
-        <span className="quad-bar" style={{ background: taskColorById(t.color)?.bar ?? QUADRANTS[t.quadrant].color }} />
+        <span className="quad-bar" style={{ background: done ? 'var(--border)' : (taskColorById(t.color)?.bar ?? QUADRANTS[t.quadrant].color) }} />
         <div className="min-w-0 flex-1">
-          <div className="t-card" style={{ textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.55 : 1 }}>{t.title}</div>
+          <div className="t-card" style={{ textDecoration: done ? 'line-through' : 'none', color: done ? 'var(--text3)' : 'var(--text)' }}>{t.title}</div>
           <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
             <span>{t.type === 'periodic' ? `周期 · ${t.weekdays.map((w) => WEEKDAYS[w]).join('/')}` : '单次'}{t.execTime ? ` · ${t.execTime}` : ''}</span>
             {overdue && <span className="t-small" style={{ color: '#B3261E', fontWeight: 600 }}>已逾期</span>}
@@ -67,7 +67,6 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
         <div className="flex shrink-0 items-center gap-2">
           {dl.text && <span className="t-label tabular" style={{ color: dl.urgent ? '#D9604A' : 'var(--text3)', fontWeight: dl.urgent ? 700 : 500 }}>{dl.text}</span>}
           <span style={{ width: 26, height: 26, borderRadius: '50%', border: '2px solid', borderColor: done ? 'var(--primary)' : 'var(--border)', background: done ? 'var(--primary)' : 'transparent', color: done ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{done && <Check size={14} strokeWidth={2.5} />}</span>
-          {done && <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); undoTask(t.id) }}>回退</button>}
         </div>
       </div>
     )
@@ -121,6 +120,7 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
           actions={[
             { label: '编辑', onClick: () => setEditTask(menu.task) },
             { label: '颜色', onClick: () => setColorTarget([menu.task.id]) },
+            { label: '提醒', onClick: () => setRemindTarget([menu.task.id]) },
             { label: '删除', danger: true, confirm: true, onClick: () => removeTask(menu.task.id) },
             { label: '批量选择', onClick: () => batch.start() },
           ]}

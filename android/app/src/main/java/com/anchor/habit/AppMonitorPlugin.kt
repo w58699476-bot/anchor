@@ -330,46 +330,7 @@ class AppMonitorPlugin : Plugin() {
             val at = call.getLong("at") ?: throw Exception("缺少时间")
             val repeat = call.getString("repeat") ?: "once"
             val method = call.getString("method") ?: "notification"
-            val useAlarm = method == "alarm"
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val reqCode = id.hashCode()
-            val interval = when (repeat) {
-                "daily" -> AlarmManager.INTERVAL_DAY
-                "weekly" -> AlarmManager.INTERVAL_DAY * 7
-                else -> 0L
-            }
-            if (useAlarm) {
-                // 闹钟：全屏提醒，走系统闹钟通道（setAlarmClock，免 SCHEDULE_EXACT_ALARM）
-                val fullIntent = Intent(context, ReminderAlarmActivity::class.java).apply {
-                    putExtra("id", id)
-                    putExtra("title", title)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                val pi = PendingIntent.getActivity(context, reqCode, fullIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                if (interval == 0L) am.setAlarmClock(AlarmManager.AlarmClockInfo(at, pi), pi)
-                else am.setRepeating(AlarmManager.RTC_WAKEUP, at, interval, pi)
-            } else {
-                // 通知：精确排期，拿不到精确权限时降级为普通 set()
-                val intent = Intent(context, ReminderReceiver::class.java).apply {
-                    action = "com.anchor.habit.REMIND"
-                    putExtra("id", id)
-                    putExtra("title", title)
-                }
-                val pi = PendingIntent.getBroadcast(context, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                if (interval == 0L) {
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-                        } else {
-                            am.setExact(AlarmManager.RTC_WAKEUP, at, pi)
-                        }
-                    } catch (e: SecurityException) {
-                        am.set(AlarmManager.RTC_WAKEUP, at, pi)
-                    }
-                } else {
-                    am.setRepeating(AlarmManager.RTC_WAKEUP, at, interval, pi)
-                }
-            }
+            scheduleOne(context, id, title, at, repeat, method)
             val ret = JSObject()
             ret.put("ok", true)
             call.resolve(ret)

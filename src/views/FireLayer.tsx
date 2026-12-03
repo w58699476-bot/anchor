@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { FireEvent } from '../types'
 import { useApp } from '../store'
 
@@ -53,6 +53,7 @@ export function FireLayer() {
   const runningRef = useRef(false)
   const rafRef = useRef(0)
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
+  const [active, setActive] = useState(false)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -104,16 +105,19 @@ export function FireLayer() {
 
     if (spawned && !runningRef.current) {
       runningRef.current = true
+      setActive(true)
       const loop = (t: number) => {
         const ctx = ctxRef.current
         if (!ctx) {
           runningRef.current = false
+          setActive(false)
           return
         }
         particlesRef.current = particlesRef.current.filter((p) => t - p.start < p.dur)
         if (particlesRef.current.length === 0) {
           ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
           runningRef.current = false
+          setActive(false)
           return
         }
         draw(ctx, particlesRef.current, t)
@@ -123,7 +127,7 @@ export function FireLayer() {
     }
   }, [fires])
 
-  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[70]" />
+  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[70]" style={{ display: active ? 'block' : 'none' }} />
 }
 
 function hexToRgb(hex: string): string {

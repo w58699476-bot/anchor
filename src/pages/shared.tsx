@@ -98,6 +98,9 @@ export function effectiveTime(t: Task, date: Date): string {
 export function sortTasks(tasks: Task[], date: Date = new Date()): Task[] {
   const qScore: Record<Quadrant, number> = { q1: 0, q2: 1, q3: 2, q4: 3 }
   return [...tasks].sort((a, b) => {
+    const da = isTaskDoneToday(a, date) ? 1 : 0
+    const db = isTaskDoneToday(b, date) ? 1 : 0
+    if (da !== db) return da - db
     if (qScore[a.quadrant] !== qScore[b.quadrant]) return qScore[a.quadrant] - qScore[b.quadrant]
     if (a.deadline !== b.deadline) return (a.deadline || '9999') < (b.deadline || '9999') ? -1 : 1
     const ta = effectiveTime(a, date)

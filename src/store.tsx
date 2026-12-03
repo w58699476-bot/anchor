@@ -356,6 +356,7 @@ interface AppContextValue {
   clearEncouragement: () => void
   showTaskToast: (id: string, title: string) => void
   clearTaskToast: () => void
+  rescheduleReminders: () => void
   randomQuote: () => Quote
   randomValley: () => Quote
   resetAll: () => void
@@ -1012,6 +1013,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const showTaskToast = useCallback((id: string, title: string) => setTaskToast({ id, title }), [])
   const clearTaskToast = useCallback(() => setTaskToast(null), [])
 
+  const rescheduleReminders = useCallback(() => {
+    const now = Date.now()
+    state.tasks.forEach((t) => {
+      if (!t.reminder) return
+      if (t.reminder.repeat !== 'once' || t.reminder.at > now) {
+        scheduleReminder({ id: t.id, title: t.title, at: t.reminder.at, repeat: t.reminder.repeat, method: t.reminder.method })
+      }
+    })
+  }, [state.tasks])
+
   const randomQuote = useCallback(() => QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)], [])
   const randomValley = useCallback(() => VALLEY_STORIES[Math.floor(Math.random() * VALLEY_STORIES.length)], [])
 
@@ -1144,6 +1155,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearEncouragement,
     showTaskToast,
     clearTaskToast,
+    rescheduleReminders,
     randomQuote,
     randomValley,
     rolloverStreaks,

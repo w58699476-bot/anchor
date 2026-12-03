@@ -425,7 +425,7 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
 }
 
 /* ---------- 图片压缩 ---------- */
-async function fileToCompressedDataUrl(file: File, maxSide = 1024, maxBytes = 250 * 1024): Promise<string> {
+export async function fileToCompressedDataUrl(file: File, maxSide = 1024, maxBytes = 250 * 1024): Promise<string> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const r = new FileReader()
     r.onload = () => resolve(r.result as string)
@@ -456,7 +456,7 @@ async function fileToCompressedDataUrl(file: File, maxSide = 1024, maxBytes = 25
   return out
 }
 
-function pickImages(onDone: (urls: string[]) => void) {
+export function pickImages(onDone: (urls: string[]) => void) {
   const input = document.createElement('input')
   input.type = 'file'
   input.accept = 'image/*'
