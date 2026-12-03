@@ -331,6 +331,7 @@ class AppMonitorPlugin : Plugin() {
             val repeat = call.getString("repeat") ?: "once"
             val method = call.getString("method") ?: "notification"
             scheduleOne(context, id, title, at, repeat, method)
+            saveReminder(context, id, title, at, repeat, method)
             val ret = JSObject()
             ret.put("ok", true)
             call.resolve(ret)
@@ -351,6 +352,7 @@ class AppMonitorPlugin : Plugin() {
             val aIntent = Intent(context, ReminderAlarmActivity::class.java).apply { putExtra("id", id); addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
             val aPi = PendingIntent.getActivity(context, reqCode, aIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             am.cancel(aPi)
+            removeReminder(context, id)
             val ret = JSObject()
             ret.put("ok", true)
             call.resolve(ret)
