@@ -23,6 +23,7 @@ import type { Msg } from './pages/ChatPage'
 import type { MonitoredApp } from './types'
 import { FireLayer } from './views/FireLayer'
 import { EncouragementBar } from './views/EncouragementBar'
+import { TaskDoneToast } from './views/TaskDoneToast'
 
 type PageId = 'today' | 'note' | 'growth' | 'settings'
 type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank' | 'monitor' | 'habits' | 'schedule' | 'calendar'
@@ -317,6 +318,7 @@ export default function App() {
 
       <FireLayer />
       <EncouragementBar />
+      <TaskDoneToast />
     </div>
   )
 }

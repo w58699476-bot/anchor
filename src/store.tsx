@@ -270,6 +270,7 @@ interface AppContextValue {
   dailyStoryPick: { date: string; id: string } | null
   fires: FireEvent[]
   encouragement: Encouragement | null
+  taskToast: { id: string; title: string } | null
   nativeStatus: NativeStatus
   setNativeStatus: (patch: Partial<NativeStatus>) => void
 
@@ -353,6 +354,8 @@ interface AppContextValue {
   removeFire: (id: string) => void
   showEncouragement: (e: Omit<Encouragement, 'id'>) => void
   clearEncouragement: () => void
+  showTaskToast: (id: string, title: string) => void
+  clearTaskToast: () => void
   randomQuote: () => Quote
   randomValley: () => Quote
   resetAll: () => void
@@ -366,6 +369,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(() => load())
   const [fires, setFires] = useState<FireEvent[]>([])
   const [encouragement, setEncouragement] = useState<Encouragement | null>(null)
+  const [taskToast, setTaskToast] = useState<{ id: string; title: string } | null>(null)
   const [nativeStatus, setNativeStatusState] = useState<NativeStatus>({ connected: false, error: null, syncedCount: 0 })
 
   const setNativeStatus = useCallback((patch: Partial<NativeStatus>) => setNativeStatusState((s) => ({ ...s, ...patch })), [])
@@ -439,7 +443,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         checkinDates: withCheckin(s.checkinDates, today),
       }
     })
-    showEncouragement({ text: `已完成 · ${t.title}`, source: '任务完成', kind: 'quote', onUndo: () => undoTask(id) })
+    showTaskToast(id, t.title)
     haptic()
   }
 
@@ -995,6 +999,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const clearEncouragement = useCallback(() => setEncouragement(null), [])
 
+  const showTaskToast = useCallback((id: string, title: string) => setTaskToast({ id, title }), [])
+  const clearTaskToast = useCallback(() => setTaskToast(null), [])
+
   const randomQuote = useCallback(() => QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)], [])
   const randomValley = useCallback(() => VALLEY_STORIES[Math.floor(Math.random() * VALLEY_STORIES.length)], [])
 
@@ -1057,6 +1064,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ...state,
     fires,
     encouragement,
+    taskToast,
     nativeStatus,
     setNativeStatus,
     updateSettings,
@@ -1124,6 +1132,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     removeFire,
     showEncouragement,
     clearEncouragement,
+    showTaskToast,
+    clearTaskToast,
     randomQuote,
     randomValley,
     rolloverStreaks,
