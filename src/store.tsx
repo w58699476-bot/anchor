@@ -58,9 +58,9 @@ export function dayStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// 今日有效限额（分钟）：基础限额 + 当日临时加时（仅 bonusDate === 今天 时有效，跨天自动失效）
+// 有效限额（分钟）：基础限额 + 累计奖励加时（不再按天清零，跨天保留）
 export function effectiveLimitMinutes(a: MonitoredApp, today: string = dayStr(new Date())): number {
-  return a.dailyLimitMinutes + (a.bonusDate === today ? (a.bonusMinutes || 0) : 0)
+  return a.dailyLimitMinutes + (a.bonusMinutes || 0)
 }
 function daysFromNow(n: number): string {
   const d = new Date()
@@ -742,7 +742,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...s,
       monitoredApps: s.monitoredApps.map((a) =>
         a.packageName === packageName
-          ? { ...a, bonusDate: today, bonusMinutes: (a.bonusDate === today ? (a.bonusMinutes || 0) : 0) + Math.round(addedMinutes) }
+          ? { ...a, bonusDate: today, bonusMinutes: (a.bonusMinutes || 0) + Math.round(addedMinutes) }
           : a,
       ),
     }))
@@ -754,7 +754,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...s,
       monitoredApps: s.monitoredApps.map((a) =>
         a.id === id
-          ? { ...a, bonusDate: today, bonusMinutes: (a.bonusDate === today ? (a.bonusMinutes || 0) : 0) + Math.round(addedMinutes) }
+          ? { ...a, bonusDate: today, bonusMinutes: (a.bonusMinutes || 0) + Math.round(addedMinutes) }
           : a,
       ),
     }))

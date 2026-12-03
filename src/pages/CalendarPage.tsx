@@ -276,18 +276,38 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
         <p className="t-label" style={{ color: 'var(--text3)', padding: '12px 0' }}>这一天没有安排。</p>
       ) : (
         <>
-          {selItems.filter(isDailyItem).length > 0 && (
-            <>
-              <span className="t-label" style={{ color: 'var(--text2)' }}>每天的</span>
-              {selItems.filter(isDailyItem).map((it, i) => renderItem(it, i, selIsToday))}
-            </>
-          )}
-          {selItems.filter((it) => !isDailyItem(it)).length > 0 && (
-            <>
-              <span className="t-label" style={{ color: 'var(--text2)' }}>一次性的</span>
-              {selItems.filter((it) => !isDailyItem(it)).map((it, i) => renderItem(it, i, selIsToday))}
-            </>
-          )}
+          {(() => {
+            const renderCalGroup = (label: string, items: CalItem[]) => {
+              const unfinished = items.filter((it) => !it.done)
+              const done = items.filter((it) => it.done)
+              return (
+                <>
+                  {unfinished.length > 0 && (
+                    <>
+                      <span className="t-label" style={{ color: 'var(--text2)' }}>{label}</span>
+                      {unfinished.map((it, i) => renderItem(it, i, selIsToday))}
+                    </>
+                  )}
+                  {done.length > 0 && (
+                    <>
+                      <div className="flex items-center gap-2" style={{ marginTop: 6 }}>
+                        <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                        <span className="t-label" style={{ color: 'var(--text3)' }}>已完成</span>
+                        <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                      </div>
+                      {done.map((it, i) => renderItem(it, i, selIsToday))}
+                    </>
+                  )}
+                </>
+              )
+            }
+            return (
+              <>
+                {selItems.filter(isDailyItem).length > 0 && renderCalGroup('每天的', selItems.filter(isDailyItem))}
+                {selItems.filter((it) => !isDailyItem(it)).length > 0 && renderCalGroup('一次性的', selItems.filter((it) => !isDailyItem(it)))}
+              </>
+            )
+          })()}
         </>
       )}
     </div>

@@ -10,6 +10,7 @@ export function TaskBatchBar({
   onColor,
   onRemind,
   onDelete,
+  onEdit,
   onMarkDone,
   onMarkUndone,
   onEditDeadline,
@@ -23,6 +24,7 @@ export function TaskBatchBar({
   onColor: () => void
   onRemind: () => void
   onDelete: () => void
+  onEdit?: () => void
   onMarkDone: () => void
   onMarkUndone: () => void
   onEditDeadline: (date: string) => void
@@ -43,7 +45,9 @@ export function TaskBatchBar({
 
       <div className="flex items-center gap-2" style={{ position: 'fixed', left: 16, right: 16, bottom: 80, zIndex: 65, background: '#fff', borderRadius: 9999, padding: '8px 12px', boxShadow: '0 4px 20px rgba(0,0,0,0.16)' }}>
         <button onClick={onColor} disabled={!canColorRemind} className="flex flex-col items-center gap-0.5" style={{ flex: 1, opacity: canColorRemind ? 1 : 0.35, background: 'none', border: 'none', cursor: canColorRemind ? 'pointer' : 'default' }}>
-          <Palette size={18} strokeWidth={1.75} style={{ color: 'var(--text2)' }} />
+          <span style={{ width: 18, height: 18, borderRadius: '50%', background: 'conic-gradient(#EA4335, #FBBC05, #34A853, #4285F4, #9C27B0, #EA4335)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#fff' }} />
+          </span>
           <span className="t-small" style={{ color: 'var(--text2)' }}>颜色</span>
         </button>
         <button onClick={onRemind} disabled={!canColorRemind} className="flex flex-col items-center gap-0.5" style={{ flex: 1, opacity: canColorRemind ? 1 : 0.35, background: 'none', border: 'none', cursor: canColorRemind ? 'pointer' : 'default' }}>
@@ -85,6 +89,9 @@ export function TaskBatchBar({
           <div className="card flex flex-col gap-2" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, margin: '0 auto', maxWidth: 430, background: 'var(--canvas)', borderRadius: '28px 28px 0 0', padding: '16px 20px 28px' }}>
             <div style={{ width: 32, height: 4, borderRadius: 2, background: 'var(--border)', margin: '0 auto 12px' }} />
             <p className="t-body" style={{ fontWeight: 600 }}>更多操作</p>
+            {onEdit && count === 1 && (
+              <button className="chip" onClick={() => { onEdit(); setMoreOpen(false) }}>编辑</button>
+            )}
             <div className="flex items-center gap-2">
               <input type="date" className="chip flex-1" value={date} onChange={(e) => setDate(e.target.value)} style={{ color: 'var(--text)' }} />
               <button className="chip" disabled={!date} style={{ background: date ? 'var(--primary)' : 'var(--surface)', color: date ? 'var(--primary-ink)' : 'var(--text3)' }} onClick={() => { onEditDeadline(date); setMoreOpen(false); setDate('') }}>改截止日期</button>

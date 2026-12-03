@@ -7,16 +7,6 @@ import { LongPressMenu } from '../components/LongPressMenu'
 import { BatchBar, useBatchSelect } from '../components/BatchBar'
 import { PageShell } from './shared'
 
-function countdownToMidnight(): string {
-  const now = new Date()
-  const mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0)
-  const diff = Math.max(0, mid.getTime() - now.getTime())
-  const h = Math.floor(diff / 3600000)
-  const m = Math.floor((diff % 3600000) / 60000)
-  const s = Math.floor((diff % 60000) / 1000)
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
-
 const REDEEM_OPTIONS = [
   { label: '+15 分钟 · 30 金币', minutes: 15, coins: 30 },
   { label: '+30 分钟 · 60 金币', minutes: 30, coins: 60 },
@@ -27,16 +17,10 @@ export function BankPage({ onBack }: { onBack: () => void }) {
   const { coins, wishes, addWish, redeemWish, removeWish, monitoredApps, grantTodayBonusById, spendCoins } = useApp()
   const [name, setName] = useState('')
   const [cost, setCost] = useState('50')
-  const [countdown, setCountdown] = useState(countdownToMidnight())
   const [tab, setTab] = useState<'shop' | 'fun'>('shop')
   const [menu, setMenu] = useState<null | { id: string; name: string }>(null)
   const lp = useLongPress<{ id: string; name: string }>((w) => setMenu(w))
   const batch = useBatchSelect(wishes.map((w) => w.id))
-
-  useEffect(() => {
-    const id = window.setInterval(() => setCountdown(countdownToMidnight()), 1000)
-    return () => window.clearInterval(id)
-  }, [])
 
   const funApps = monitoredApps
 
@@ -49,18 +33,13 @@ export function BankPage({ onBack }: { onBack: () => void }) {
           <p className="t-body" style={{ color: 'var(--text2)' }}>累计金币</p>
         </div>
 
-        <div className="card flex items-center justify-between p-4">
-          <span className="t-body" style={{ color: 'var(--text2)' }}>距今日奖励重置</span>
-          <span className="t-card tabular" style={{ fontWeight: 700 }}>{countdown}</span>
-        </div>
-
-        {/* 双区切换 */}
-        <div className="flex items-center rounded-xl p-0.5" style={{ background: 'var(--surface)' }}>
-          <button onClick={() => setTab('shop')} className="flex flex-1 items-center justify-center gap-2" style={{ height: 38, borderRadius: 10, background: tab === 'shop' ? 'var(--canvas)' : 'transparent', color: tab === 'shop' ? 'var(--text)' : 'var(--text3)' }}>
-            <ShoppingBag size={16} strokeWidth={1.75} /> 购物商店
+        {/* 双区切换（主角） */}
+        <div className="flex items-center rounded-xl p-1" style={{ background: 'var(--surface)' }}>
+          <button onClick={() => setTab('shop')} className="flex flex-1 items-center justify-center gap-2" style={{ height: 52, borderRadius: 12, background: tab === 'shop' ? 'var(--canvas)' : 'transparent', color: tab === 'shop' ? 'var(--text)' : 'var(--text3)', fontWeight: tab === 'shop' ? 700 : 500, fontSize: 'var(--fs-card)', boxShadow: tab === 'shop' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>
+            <ShoppingBag size={20} strokeWidth={1.75} /> 购物商店
           </button>
-          <button onClick={() => setTab('fun')} className="flex flex-1 items-center justify-center gap-2" style={{ height: 38, borderRadius: 10, background: tab === 'fun' ? 'var(--canvas)' : 'transparent', color: tab === 'fun' ? 'var(--text)' : 'var(--text3)' }}>
-            <Gamepad2 size={16} strokeWidth={1.75} /> 娱乐时间
+          <button onClick={() => setTab('fun')} className="flex flex-1 items-center justify-center gap-2" style={{ height: 52, borderRadius: 12, background: tab === 'fun' ? 'var(--canvas)' : 'transparent', color: tab === 'fun' ? 'var(--text)' : 'var(--text3)', fontWeight: tab === 'fun' ? 700 : 500, fontSize: 'var(--fs-card)', boxShadow: tab === 'fun' ? '0 1px 4px rgba(0,0,0,0.08)' : 'none' }}>
+            <Gamepad2 size={20} strokeWidth={1.75} /> 娱乐时间
           </button>
         </div>
 
@@ -71,9 +50,9 @@ export function BankPage({ onBack }: { onBack: () => void }) {
               <BatchBar count={batch.selected.size} allSelected={batch.allSelected} onToggleAll={batch.toggleAll} onDelete={() => { batch.selected.forEach((id) => removeWish(id)); batch.cancel() }} onCancel={batch.cancel} />
             )}
             <div className="flex items-center gap-2">
-              <input className="chip flex-1" placeholder="奖励名称" value={name} onChange={(e) => setName(e.target.value)} style={{ color: 'var(--text)' }} />
-              <input className="chip" style={{ width: 80 }} placeholder="金币" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
-              <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={() => { addWish(name, Number(cost) || 0); setName('') }}>添加</button>
+              <input className="chip" placeholder="奖励名称" value={name} onChange={(e) => setName(e.target.value)} style={{ color: 'var(--text)', flex: 1, minWidth: 0 }} />
+              <input className="chip" style={{ width: 72, flexShrink: 0 }} placeholder="金币" value={cost} onChange={(e) => setCost(e.target.value.replace(/\D/g, ''))} inputMode="numeric" />
+              <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)', flexShrink: 0, whiteSpace: 'nowrap' }} onClick={() => { addWish(name, Number(cost) || 0); setName('') }}>添加</button>
             </div>
             <div className="flex flex-col gap-2">
               {wishes.map((w) => (

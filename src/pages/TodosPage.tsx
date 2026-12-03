@@ -6,7 +6,6 @@ import { PageShell, TaskEditor, deadlineLabel, isTaskDoneToday, sortTasks, WEEKD
 import type { TaskDraft } from './shared'
 import type { Task } from '../types'
 import { useLongPress } from '../useLongPress'
-import { LongPressMenu } from '../components/LongPressMenu'
 import { useBatchSelect } from '../components/BatchBar'
 import { TaskBatchBar } from '../components/TaskBatchBar'
 import { TaskColorPicker } from '../components/TaskColorPicker'
@@ -20,10 +19,9 @@ function center(el: HTMLElement) {
 export function TodosPage({ onBack }: { onBack: () => void }) {
   const { tasks, completeTask, undoTask, removeTask, addTask, updateTask } = useApp()
   const [editing, setEditing] = useState(false)
-  const [menu, setMenu] = useState<null | { task: Task }>(null)
   const [editTask, setEditTask] = useState<Task | null>(null)
-  const lp = useLongPress<Task>((t) => setMenu({ task: t }))
   const batch = useBatchSelect(tasks.map((t) => t.id))
+  const lp = useLongPress<Task>((t) => { batch.start(); batch.toggle(t.id) })
   const [colorTarget, setColorTarget] = useState<string[] | null>(null)
   const [remindTarget, setRemindTarget] = useState<string[] | null>(null)
   const sorted = sortTasks(tasks)
@@ -91,6 +89,7 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
             onColor={() => setColorTarget(Array.from(batch.selected))}
             onRemind={() => setRemindTarget(Array.from(batch.selected))}
             onDelete={() => { batch.selected.forEach((id) => removeTask(id)); batch.cancel() }}
+            onEdit={() => { const id = Array.from(batch.selected)[0]; const t = tasks.find((x) => x.id === id); if (t) setEditTask(t) }}
             onMarkDone={() => { batch.selected.forEach((id) => updateTask(id, { done: true, lastDoneAt: Date.now() })); batch.cancel() }}
             onMarkUndone={() => { batch.selected.forEach((id) => updateTask(id, { done: false, lastDoneAt: undefined })); batch.cancel() }}
             onEditDeadline={(date) => { batch.selected.forEach((id) => updateTask(id, { deadline: date })); batch.cancel() }}
@@ -98,34 +97,40 @@ export function TodosPage({ onBack }: { onBack: () => void }) {
         )}
 
         <div className="flex flex-col gap-2">
-          {periodic.length > 0 && (
-            <>
-              <span className="t-label" style={{ color: 'var(--text2)' }}>每天的</span>
-              {periodic.map(renderTask)}
-            </>
-          )}
-          {single.length > 0 && (
-            <>
-              <span className="t-label" style={{ color: 'var(--text2)' }}>一次性的</span>
-              {single.map(renderTask)}
-            </>
-          )}
+          {(() => {
+            const renderGroup = (label: string, items: Task[]) => {
+              const unfinished = items.filter((t) => !isTaskDoneToday(t, new Date()))
+              const done = items.filter((t) => isTaskDoneToday(t, new Date()))
+              return (
+                <>
+                  {unfinished.length > 0 && (
+                    <>
+                      <span className="t-label" style={{ color: 'var(--text2)' }}>{label}</span>
+                      {unfinished.map(renderTask)}
+                    </>
+                  )}
+                  {done.length > 0 && (
+                    <>
+                      <div className="flex items-center gap-2" style={{ marginTop: 6 }}>
+                        <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                        <span className="t-label" style={{ color: 'var(--text3)' }}>已完成</span>
+                        <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                      </div>
+                      {done.map(renderTask)}
+                    </>
+                  )}
+                </>
+              )
+            }
+            return (
+              <>
+                {periodic.length > 0 && renderGroup('每天的', periodic)}
+                {single.length > 0 && renderGroup('一次性的', single)}
+              </>
+            )
+          })()}
         </div>
       </div>
-
-      {menu && (
-        <LongPressMenu
-          title={menu.task.title}
-          onClose={() => setMenu(null)}
-          actions={[
-            { label: '编辑', onClick: () => setEditTask(menu.task) },
-            { label: '颜色', onClick: () => setColorTarget([menu.task.id]) },
-            { label: '提醒', onClick: () => setRemindTarget([menu.task.id]) },
-            { label: '删除', danger: true, confirm: true, onClick: () => removeTask(menu.task.id) },
-            { label: '批量选择', onClick: () => batch.start() },
-          ]}
-        />
-      )}
 
       {editTask && (
         <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', overflowY: 'auto', padding: 16 }}>
