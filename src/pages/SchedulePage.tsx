@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Clock, Minus } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, Clock, Minus } from 'lucide-react'
 import type { HabitCard, ScheduleSlot, ScheduledHabit } from '../types'
 import { useApp } from '../store'
 import { PageShell, dayStr } from './shared'
 import { useLongPress } from '../useLongPress'
 import { LongPressMenu } from '../components/LongPressMenu'
+import { BatchBar, useBatchSelect } from '../components/BatchBar'
 
 const SLOTS: { slot: ScheduleSlot; label: string }[] = [
   { slot: 'morning', label: '早晨' },
@@ -64,6 +65,7 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
   const didDragRef = useRef(false)
   const today = dayStr(new Date())
   const schLp = useLongPress<{ schId: string; name: string }>((p) => setMenu(p))
+  const batch = useBatchSelect(scheduledHabits.map((sch) => sch.id))
 
   const overrideFor = (kind: 'task' | 'habit', refId: string, date: string) => dayOverrides.find((o) => o.kind === kind && o.refId === refId && o.date === date)
   const movedHereToday = (kind: 'task' | 'habit', refId: string) => dayOverrides.some((o) => o.kind === kind && o.refId === refId && o.action === 'move' && o.toDate === today)
@@ -117,6 +119,9 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
   return (
     <PageShell title="习惯日程" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2" onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}>
+        {batch.active && (
+          <BatchBar count={batch.selected.size} allSelected={batch.allSelected} onToggleAll={batch.toggleAll} onDelete={() => { batch.selected.forEach((id) => removeScheduledHabit(id)); batch.cancel() }} onCancel={batch.cancel} />
+        )}
         {/* 顶部习惯卡片拖放区 */}
         <div className="card flex flex-col gap-2 p-4" style={{ background: 'var(--surface-high)' }}>
           <p className="t-label" style={{ color: 'var(--text3)' }}>按住卡片拖动到下方时段，或点击卡片选择时段</p>
@@ -168,13 +173,20 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                   return (
                     <div key={sch.id} className="flex flex-col gap-1" style={{ padding: '8px 0' }}>
                       <div
+                        onClick={() => batch.active && batch.toggle(sch.id)}
                         onPointerDown={(e) => {
+                          if (batch.active) return
                           if ((e.target as HTMLElement).closest('button')) return
                           schLp.start({ schId: sch.id, name: h.name })
                           if (!done) startDrag('schedule', sch.id, h.name, e)
                         }}
-                        style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: done ? 'default' : 'pointer', touchAction: 'none' }}
+                        style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: batch.active ? 'pointer' : (done ? 'default' : 'pointer'), touchAction: batch.active ? 'auto' : 'none', outline: batch.active ? (batch.selected.has(sch.id) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }}
                       >
+                        {batch.active && (
+                          <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(sch.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(sch.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(sch.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            {batch.selected.has(sch.id) && <Check size={12} strokeWidth={2.5} />}
+                          </span>
+                        )}
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: h.color, opacity: done ? 0.35 : 1, flexShrink: 0 }} />
                         <div className="min-w-0 flex-1">
                           <span className="t-body" style={{ color: 'var(--text)', textDecoration: done ? 'line-through' : 'none', opacity: done ? 0.5 : 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
@@ -184,32 +196,34 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                           <p className="t-small tabular" style={{ color: 'var(--text3)' }}>{stepProgress}/{h.normalValue}</p>
                         </div>
 
-                        {done ? (
-                          <button className="chip" style={{ padding: '4px 10px', flexShrink: 0 }} onClick={() => undoScheduledHabit(sch.id)}>回退</button>
-                        ) : (
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <RingButton
-                              progress={stepProgress / Math.max(1, h.normalValue)}
-                              label={`+${h.stepValue || h.normalValue}`}
-                              color={h.color}
-                              done={false}
-                              onClick={(el) => { const r = el.getBoundingClientRect(); stepScheduledHabit(sch.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 }) }}
-                            />
-                            {stepProgress > 0 && (
-                              <button className="chip" style={{ padding: '4px 8px' }} onClick={(e) => { e.stopPropagation(); undoStepScheduledHabit(sch.id) }} aria-label="回退一格">
-                                <Minus size={15} strokeWidth={1.75} />
-                              </button>
-                            )}
-                            {stepProgress > 0 && (
-                              <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); completeScheduledHabit(sch.id, 'fallback', center(e.currentTarget)) }}>保底</button>
-                            )}
-                          </div>
-                        )}
+                        {!batch.active && (<>
+                          {done ? (
+                            <button className="chip" style={{ padding: '4px 10px', flexShrink: 0 }} onClick={() => undoScheduledHabit(sch.id)}>回退</button>
+                          ) : (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <RingButton
+                                progress={stepProgress / Math.max(1, h.normalValue)}
+                                label={`+${h.stepValue || h.normalValue}`}
+                                color={h.color}
+                                done={false}
+                                onClick={(el) => { const r = el.getBoundingClientRect(); stepScheduledHabit(sch.id, { x: r.left + r.width / 2, y: r.top + r.height / 2 }) }}
+                              />
+                              {stepProgress > 0 && (
+                                <button className="chip" style={{ padding: '4px 8px' }} onClick={(e) => { e.stopPropagation(); undoStepScheduledHabit(sch.id) }} aria-label="回退一格">
+                                  <Minus size={15} strokeWidth={1.75} />
+                                </button>
+                              )}
+                              {stepProgress > 0 && (
+                                <button className="chip" style={{ padding: '4px 10px' }} onClick={(e) => { e.stopPropagation(); completeScheduledHabit(sch.id, 'fallback', center(e.currentTarget)) }}>保底</button>
+                              )}
+                            </div>
+                          )}
 
-                        <button onClick={(e) => { e.stopPropagation(); setTimeFor(timeFor === sch.id ? null : sch.id) }} style={{ color: 'var(--text3)' }}><Clock size={16} strokeWidth={1.75} /></button>
-                        <button className="chip" style={{ padding: '4px 8px', fontSize: 12 }} onClick={(e) => { e.stopPropagation(); setWeekdaysFor(weekdaysFor === sch.id ? null : sch.id) }}>{weekdayLabel(sch.weekdays)}</button>
-                        <button disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i - 1) }} style={{ color: i === 0 ? 'var(--border)' : 'var(--text3)' }}><ArrowUp size={16} strokeWidth={1.75} /></button>
-                        <button disabled={i === items.length - 1} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i + 1) }} style={{ color: i === items.length - 1 ? 'var(--border)' : 'var(--text3)' }}><ArrowDown size={16} strokeWidth={1.75} /></button>
+                          <button onClick={(e) => { e.stopPropagation(); setTimeFor(timeFor === sch.id ? null : sch.id) }} style={{ color: 'var(--text3)' }}><Clock size={16} strokeWidth={1.75} /></button>
+                          <button className="chip" style={{ padding: '4px 8px', fontSize: 12 }} onClick={(e) => { e.stopPropagation(); setWeekdaysFor(weekdaysFor === sch.id ? null : sch.id) }}>{weekdayLabel(sch.weekdays)}</button>
+                          <button disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i - 1) }} style={{ color: i === 0 ? 'var(--border)' : 'var(--text3)' }}><ArrowUp size={16} strokeWidth={1.75} /></button>
+                          <button disabled={i === items.length - 1} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i + 1) }} style={{ color: i === items.length - 1 ? 'var(--border)' : 'var(--text3)' }}><ArrowDown size={16} strokeWidth={1.75} /></button>
+                        </>)}
                       </div>
 
                       {timeFor === sch.id && (
@@ -259,6 +273,7 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
           actions={[
             { label: '编辑', onClick: () => setTimeFor(menu.schId) },
             { label: '删除', danger: true, confirm: true, confirmMessage: '确认删除该排期？', onClick: () => removeScheduledHabit(menu.schId) },
+            { label: '批量选择', onClick: () => batch.start() },
           ]}
         />
       )}
