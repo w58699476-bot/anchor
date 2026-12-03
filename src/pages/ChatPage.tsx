@@ -28,16 +28,15 @@ function slotForTime(time: string): ScheduleSlot {
   return 'evening'
 }
 
-interface Msg {
+export interface Msg {
   id: string
   role: 'user' | 'ai'
   text?: string
   done?: boolean
 }
 
-export function ChatPage({ onClose, onNavigate }: { onClose: () => void; onNavigate: (t: string) => void }) {
+export function ChatPage({ onClose, onNavigate, messages, setMessages }: { onClose: () => void; onNavigate: (t: string) => void; messages: Msg[]; setMessages: React.Dispatch<React.SetStateAction<Msg[]>> }) {
   const { settings, tasks, habits, scheduledHabits, studyApps, addTask, addHabit, scheduleHabit, addDayOverride } = useApp()
-  const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
   const [command, setCommand] = useState<CommandResult | null>(null)
@@ -52,8 +51,11 @@ export function ChatPage({ onClose, onNavigate }: { onClose: () => void; onNavig
   const pushMsg = (m: Omit<Msg, 'id'>) => setMessages((ms) => [...ms, { ...m, id: uid() }])
 
   useEffect(() => {
-    vibrate()
-    pushMsg({ role: 'ai', text: '想让我帮你做什么？可以直接说，比如「明天下午 3 点提醒我开会」。' })
+    if (messages.length === 0) {
+      vibrate()
+      pushMsg({ role: 'ai', text: '想让我帮你做什么？可以直接说，比如「明天下午 3 点提醒我开会」。' })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -305,7 +307,7 @@ export function ChatPage({ onClose, onNavigate }: { onClose: () => void; onNavig
   }
 
   return (
-    <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', display: 'flex', flexDirection: 'column' }}>
       <header className="page-header">
         <button className="back-btn" onClick={onClose} aria-label="返回"><ArrowLeft size={20} strokeWidth={1.75} /></button>
         <span className="page-title" style={{ fontWeight: 500 }}>AI 指挥</span>

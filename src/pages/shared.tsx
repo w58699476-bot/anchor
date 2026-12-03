@@ -122,14 +122,18 @@ const EMPTY_DRAFT: TaskDraft = {
   coins: 10,
 }
 
+const MON_FIRST = [1, 2, 3, 4, 5, 6, 0]
+
 export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onAdd: (d: TaskDraft) => void; onCancel: () => void; initialType?: 'single' | 'periodic'; initialDraft?: Partial<TaskDraft> }) {
   const [d, setD] = useState<TaskDraft>({ ...EMPTY_DRAFT, ...(initialDraft ?? {}), type: initialDraft?.type ?? initialType ?? EMPTY_DRAFT.type })
   const [customWeekdays, setCustomWeekdays] = useState(false)
+  const [perDayOpen, setPerDayOpen] = useState(() => Object.keys(initialDraft?.dayTimes || {}).length > 0)
 
   // 编辑器已挂载时 initialDraft 变化要刷新表单；type 以 initialDraft.type 优先
   useEffect(() => {
     if (!initialDraft) return
     setD((prev) => ({ ...prev, ...initialDraft, type: initialDraft.type ?? initialType ?? prev.type }))
+    setPerDayOpen(Object.keys(initialDraft.dayTimes || {}).length > 0)
   }, [initialDraft, initialType])
 
   const toggleWeekday = (w: number) =>
@@ -151,8 +155,9 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
 
   const save = () => {
     if (!d.title.trim()) return
-    onAdd({ ...d, title: d.title.trim() })
+    onAdd({ ...d, title: d.title.trim(), dayTimes: perDayOpen ? d.dayTimes : {} })
     setD(EMPTY_DRAFT)
+    setPerDayOpen(false)
   }
 
   return (
@@ -190,8 +195,8 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
           </div>
           {customWeekdays && (
             <div className="flex flex-wrap items-center gap-1.5">
-              {WEEKDAYS.map((w, i) => (
-                <button key={i} onClick={() => toggleWeekday(i)} className="chip" style={d.weekdays.includes(i) ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}>周{w}</button>
+              {MON_FIRST.map((i) => (
+                <button key={i} onClick={() => toggleWeekday(i)} className="chip" style={d.weekdays.includes(i) ? { background: 'var(--primary)', color: 'var(--primary-ink)' } : undefined}>周{WEEKDAYS[i]}</button>
               ))}
             </div>
           )}
@@ -202,16 +207,22 @@ export function TaskEditor({ onAdd, onCancel, initialType, initialDraft }: { onA
               </button>
             ))}
           </div>
-          {d.weekdays.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div className="min-w-0 flex-1">
+              <p className="t-body" style={{ color: 'var(--text)' }}>每天时间不同</p>
+              <p className="t-small" style={{ color: 'var(--text3)' }}>打开后可为周一到周日分别设置执行时间</p>
+            </div>
+            <button onClick={() => setPerDayOpen((v) => !v)} style={{ width: 46, height: 26, borderRadius: 13, background: perDayOpen ? 'var(--primary)' : 'var(--border)', position: 'relative', flexShrink: 0 }}>
+              <span style={{ position: 'absolute', top: 3, left: perDayOpen ? 23 : 3, width: 20, height: 20, borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
+            </button>
+          </div>
+          {perDayOpen && (
             <div className="flex flex-col gap-1.5">
-              <span className="t-label" style={{ color: 'var(--text3)' }}>逐日执行时间（点击微调）</span>
-              {[...d.weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((day) => (
+              <span className="t-label" style={{ color: 'var(--text3)' }}>逐日执行时间（未设置则继承统一时间）</span>
+              {MON_FIRST.map((day) => (
                 <div key={day} className="flex items-center gap-2">
                   <span className="t-label" style={{ width: 36 }}>周{WEEKDAYS[day]}</span>
                   <input type="time" value={d.dayTimes?.[day] ?? d.execTime} onChange={(e) => setDayTime(day, e.target.value)} className="chip" style={{ color: 'var(--text)' }} />
-                  {d.dayTimes?.[day] && d.dayTimes[day] !== d.execTime && (
-                    <button className="chip" onClick={() => setDayTime(day, d.execTime)}>继承统一时间</button>
-                  )}
                 </div>
               ))}
             </div>

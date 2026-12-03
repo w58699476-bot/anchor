@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Ban, BookA, BookOpen, Check, CheckCircle2, Gauge, Plus, SlidersHorizontal, Sparkles, Timer, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Ban, BookA, BookOpen, Check, CheckCircle2, Gauge, Plus, SlidersHorizontal, Sparkles, Timer, X } from 'lucide-react'
 import type { HabitCard, HabitKind, ScheduleSlot } from '../types'
 import { useApp } from '../store'
 import { estimateHabitGoal } from '../ai'
 import type { HabitEstimate } from '../ai'
 import { PageShell } from './shared'
+import { useLongPress } from '../useLongPress'
+import { LongPressMenu } from '../components/LongPressMenu'
 
 const STEPS = ['习惯名称', '明确愿望', '习惯类型与量化', '设置保底行为', '科学总量与双档激励']
 const ORDINALS = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
@@ -28,25 +30,30 @@ function pct(h: HabitCard): number {
 
 const QUICK_NAMES = ['学英语', '健身', '专业精进', '早睡阅读']
 
+const blankDraft = () => ({
+  name: '',
+  wishes: [] as string[],
+  kind: 'quantifiable' as HabitKind,
+  normalAction: '',
+  normalValue: '30',
+  stepValue: '30',
+  anyAmountCounts: true,
+  unit: '词',
+  fallbackAction: '',
+  fallbackValue: '1',
+  totalTarget: '3000',
+  normalCoins: '15',
+  fallbackCoins: '3',
+})
+
 export function HabitsPage({ onBack }: { onBack: () => void }) {
-  const { habits, settings, addHabit, addHabitWish, removeHabitWish, removeHabit, scheduleHabit } = useApp()
+  const { habits, settings, addHabit, addHabitWish, removeHabitWish, removeHabit, updateHabit, scheduleHabit } = useApp()
   const [wizard, setWizard] = useState(false)
   const [step, setStep] = useState(0)
-  const [draft, setDraft] = useState({
-    name: '',
-    wishes: [] as string[],
-    kind: 'quantifiable' as HabitKind,
-    normalAction: '',
-    normalValue: '30',
-    stepValue: '30',
-    anyAmountCounts: true,
-    unit: '词',
-    fallbackAction: '',
-    fallbackValue: '1',
-    totalTarget: '3000',
-    normalCoins: '15',
-    fallbackCoins: '3',
-  })
+  const [draft, setDraft] = useState(blankDraft())
+  const [editingHabitId, setEditingHabitId] = useState<string | null>(null)
+  const [menu, setMenu] = useState<HabitCard | null>(null)
+  const lp = useLongPress<HabitCard>((h) => setMenu(h))
   const [wishInput, setWishInput] = useState('')
   const [estimate, setEstimate] = useState<HabitEstimate | null>(null)
   const [scheduleFor, setScheduleFor] = useState<string | null>(null)
@@ -65,7 +72,31 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
   const openWizard = () => {
     setWizard(true)
     setStep(0)
-    setDraft({ name: '', wishes: [], kind: 'quantifiable', normalAction: '', normalValue: '30', stepValue: '30', anyAmountCounts: true, unit: '词', fallbackAction: '', fallbackValue: '1', totalTarget: '3000', normalCoins: '15', fallbackCoins: '3' })
+    setDraft(blankDraft())
+    setWishInput('')
+    setEstimate(null)
+    setEditingHabitId(null)
+  }
+
+  const openEdit = (h: HabitCard) => {
+    setEditingHabitId(h.id)
+    setWizard(true)
+    setStep(0)
+    setDraft({
+      name: h.name,
+      wishes: h.wishes,
+      kind: h.kind ?? 'quantifiable',
+      normalAction: h.normalAction,
+      normalValue: String(h.normalValue),
+      stepValue: String(h.stepValue ?? h.normalValue),
+      anyAmountCounts: h.anyAmountCounts ?? true,
+      unit: h.unit,
+      fallbackAction: h.fallbackAction,
+      fallbackValue: String(h.fallbackValue),
+      totalTarget: String(h.totalTarget),
+      normalCoins: String(h.normalCoins),
+      fallbackCoins: String(h.fallbackCoins),
+    })
     setWishInput('')
     setEstimate(null)
   }
@@ -78,7 +109,7 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
   }
 
   const generate = () => {
-    addHabit({
+    const data = {
       name: draft.name.trim(),
       wishes: draft.wishes,
       kind: draft.kind,
@@ -92,9 +123,11 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
       fallbackValue: Math.max(1, Number(draft.fallbackValue) || 1),
       normalCoins: Math.max(0, Number(draft.normalCoins) || 0),
       fallbackCoins: Math.max(0, Number(draft.fallbackCoins) || 0),
-      color: PALETTE[habits.length % PALETTE.length],
-    })
+    }
+    if (editingHabitId) updateHabit(editingHabitId, data)
+    else addHabit({ ...data, color: PALETTE[habits.length % PALETTE.length] })
     setWizard(false)
+    setEditingHabitId(null)
   }
 
   const addWish = () => {
@@ -114,7 +147,7 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
           </div>
         ) : (
           habits.map((h) => (
-            <div key={h.id} className="card flex flex-col gap-3 p-5">
+            <div key={h.id} className="card flex flex-col gap-3 p-5" onPointerDown={(e) => { if ((e.target as HTMLElement).closest('button')) return; lp.start(h) }} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
               <div className="flex items-center gap-3">
                 <span style={{ width: 12, height: 12, borderRadius: 4, background: h.color, flexShrink: 0 }} />
                 <div className="min-w-0 flex-1">
@@ -176,7 +209,6 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
 
               <div className="flex items-center gap-2">
                 <button className="chip" onClick={() => setScheduleFor(scheduleFor === h.id ? null : h.id)} style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }}>排入日程</button>
-                <button className="chip" style={{ color: '#B3261E' }} onClick={() => removeHabit(h.id)}><Trash2 size={15} strokeWidth={1.75} /></button>
               </div>
 
               {scheduleFor === h.id && (
@@ -456,6 +488,16 @@ export function HabitsPage({ onBack }: { onBack: () => void }) {
             </div>
           </div>
         </div>
+      )}
+      {menu && (
+        <LongPressMenu
+          title={menu.name}
+          onClose={() => setMenu(null)}
+          actions={[
+            { label: '编辑', onClick: () => openEdit(menu) },
+            { label: '删除', danger: true, confirm: true, confirmMessage: '确认删除？将连带删除该习惯的所有排期。', onClick: () => removeHabit(menu.id) },
+          ]}
+        />
       )}
     </PageShell>
   )

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { CalendarDays, GraduationCap, RefreshCw, Sparkles } from 'lucide-react'
 import type { ScheduleSlot, ScheduledHabit, Quote as QuoteType } from '../types'
 import { QUOTE_LIBRARY, STORY_LIBRARY } from '../data'
@@ -6,6 +6,7 @@ import { useApp } from '../store'
 import { Brand } from '../icons'
 import { dayStr, isDueToday, sortTasks } from './shared'
 import { ChatPage } from './ChatPage'
+import type { Msg } from './ChatPage'
 
 const WEEKDAY_NAMES = ['日', '一', '二', '三', '四', '五', '六']
 
@@ -35,9 +36,12 @@ function resolveDaily(pool: QuoteType[], seen: string[], pick: { date: string; i
   return dailyPick(pool, seen, date)
 }
 
-export function HomePage({ onNavigate }: { onNavigate: (t: string, focusId?: string) => void }) {
+export function HomePage({ onNavigate, chatMessages, setChatMessages }: { onNavigate: (t: string, focusId?: string) => void; chatMessages: Msg[]; setChatMessages: React.Dispatch<React.SetStateAction<Msg[]>> }) {
   const { tasks, scheduledHabits, dayOverrides, seenQuoteIds, seenStoryIds, dailyQuotePick, dailyStoryPick, addSeenQuote, addSeenStory, setDailyQuotePick, setDailyStoryPick } = useApp()
   const [chatOpen, setChatOpen] = useState(false)
+  const [chatMounted, setChatMounted] = useState(false)
+  const [origin, setOrigin] = useState({ ox: 0, oy: 0, tx: 0, ty: 0, sx: 1, sy: 1 })
+  const pillRef = useRef<HTMLButtonElement | null>(null)
   const [storyExpanded, setStoryExpanded] = useState(false)
 
   const todayStr = dayStr(new Date())
@@ -79,6 +83,25 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string, focusId?: str
     }
   }
 
+  const openChat = () => {
+    const el = pillRef.current
+    if (!el) { setChatMounted(true); setChatOpen(true); return }
+    const r = el.getBoundingClientRect()
+    const sx = Math.max(r.width, 1) / window.innerWidth
+    const sy = Math.max(r.height, 1) / window.innerHeight
+    const tx = (r.left + r.width / 2) - window.innerWidth / 2
+    const ty = (r.top + r.height / 2) - window.innerHeight / 2
+    setOrigin({ ox: r.left + r.width / 2, oy: r.top + r.height / 2, tx, ty, sx, sy })
+    setChatMounted(true)
+    setChatOpen(false)
+    requestAnimationFrame(() => requestAnimationFrame(() => setChatOpen(true)))
+  }
+
+  const closeChat = () => {
+    setChatOpen(false)
+    window.setTimeout(() => setChatMounted(false), 300)
+  }
+
   return (
     <div className="page">
       <div className="page-body no-scroll" style={{ paddingTop: 44, paddingBottom: 32 }}>
@@ -88,7 +111,8 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string, focusId?: str
 
         {/* AI 指挥口入口（大药丸） */}
         <button
-          onClick={() => setChatOpen(true)}
+          ref={pillRef}
+          onClick={openChat}
           style={{ marginTop: 24, width: '100%', height: 60, borderRadius: 30, background: 'var(--surface)', display: 'flex', alignItems: 'center', gap: 10, padding: '0 20px', border: 'none', cursor: 'pointer' }}
         >
           <Sparkles size={22} strokeWidth={1.75} style={{ color: 'var(--primary)' }} />
@@ -148,7 +172,11 @@ export function HomePage({ onNavigate }: { onNavigate: (t: string, focusId?: str
         </div>
       </div>
 
-      {chatOpen && <ChatPage onClose={() => setChatOpen(false)} onNavigate={onNavigate} />}
+      {chatMounted && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 80, transformOrigin: `${origin.ox}px ${origin.oy}px`, transform: chatOpen ? 'none' : `translate(${origin.tx}px, ${origin.ty}px) scale(${origin.sx}, ${origin.sy})`, borderRadius: chatOpen ? 0 : 30, overflow: 'hidden', transition: 'transform 300ms ease-out, border-radius 300ms ease-out' }}>
+          <ChatPage onClose={closeChat} onNavigate={onNavigate} messages={chatMessages} setMessages={setChatMessages} />
+        </div>
+      )}
     </div>
   )
 }

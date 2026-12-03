@@ -4,6 +4,7 @@ export interface MenuAction {
   label: string
   danger?: boolean
   confirm?: boolean
+  confirmMessage?: string
   onClick: () => void
 }
 
@@ -19,7 +20,7 @@ export function LongPressMenu({ title, actions, onClose }: { title: string; acti
           a.confirm ? (
             confirming === a.label ? (
               <div key={a.label} className="flex items-center gap-2">
-                <span className="t-small" style={{ color: '#B3261E' }}>确认删除？</span>
+                <span className="t-small" style={{ color: '#B3261E' }}>{a.confirmMessage ?? '确认删除？'}</span>
                 <button className="chip" style={{ background: '#B3261E', color: '#fff' }} onClick={() => { a.onClick(); onClose() }}>确认删除</button>
                 <button className="chip" onClick={() => setConfirming(null)}>取消</button>
               </div>

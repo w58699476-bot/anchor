@@ -19,6 +19,7 @@ import { SetupWizard } from './components/SetupWizard'
 import { HabitsPage } from './pages/HabitsPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { CalendarPage } from './pages/CalendarPage'
+import type { Msg } from './pages/ChatPage'
 import type { MonitoredApp } from './types'
 import { FireLayer } from './views/FireLayer'
 import { EncouragementBar } from './views/EncouragementBar'
@@ -73,6 +74,7 @@ export default function App() {
   const [setupPerms, setSetupPerms] = useState<NativePermissionStatus | null>(null)
   const [setupDismissed, setSetupDismissed] = useState(false)
   const [quoteFocusId, setQuoteFocusId] = useState<string | null>(null)
+  const [chatMessages, setChatMessages] = useState<Msg[]>([])
 
   // 原生环境：冷启动即自动激活后台守护，monitoredApps 变化时同步限额 + 应用内阻止规则
   const quoteRef = useRef(QUOTE_LIBRARY[Math.floor(Math.random() * QUOTE_LIBRARY.length)]?.text ?? '你在每一个有意识的决定中变得更加有意图。')
@@ -222,7 +224,7 @@ export default function App() {
       )}
 
       {/* main tab content */}
-      {page === 'today' && <HomePage onNavigate={navigate} />}
+      {page === 'today' && <HomePage onNavigate={navigate} chatMessages={chatMessages} setChatMessages={setChatMessages} />}
       {page === 'note' && <NotesPage onBack={() => setPage('today')} />}
       {page === 'growth' && <GrowthPage onBack={() => setPage('today')} />}
       {page === 'settings' && <SettingsPage onBack={() => setPage('today')} />}

@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Clock, Minus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock, Minus } from 'lucide-react'
 import type { HabitCard, ScheduleSlot, ScheduledHabit } from '../types'
 import { useApp } from '../store'
 import { PageShell, dayStr } from './shared'
+import { useLongPress } from '../useLongPress'
+import { LongPressMenu } from '../components/LongPressMenu'
 
 const SLOTS: { slot: ScheduleSlot; label: string }[] = [
   { slot: 'morning', label: '早晨' },
@@ -56,10 +58,12 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
   const [weekdaysFor, setWeekdaysFor] = useState<string | null>(null)
   const [dragPos, setDragPos] = useState<{ x: number; y: number; name: string } | null>(null)
   const [dropSlot, setDropSlot] = useState<ScheduleSlot | null>(null)
+  const [menu, setMenu] = useState<null | { schId: string; name: string }>(null)
   const dragRef = useRef<DragState | null>(null)
   const dropSlotRef = useRef<ScheduleSlot | null>(null)
   const didDragRef = useRef(false)
   const today = dayStr(new Date())
+  const schLp = useLongPress<{ schId: string; name: string }>((p) => setMenu(p))
 
   const overrideFor = (kind: 'task' | 'habit', refId: string, date: string) => dayOverrides.find((o) => o.kind === kind && o.refId === refId && o.date === date)
   const movedHereToday = (kind: 'task' | 'habit', refId: string) => dayOverrides.some((o) => o.kind === kind && o.refId === refId && o.action === 'move' && o.toDate === today)
@@ -87,6 +91,7 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
     const dy = e.clientY - d.startY
     if (!d.active && Math.hypot(dx, dy) < 8) return
     d.active = true
+    schLp.cancel()
     didDragRef.current = true
     setDragPos({ x: e.clientX, y: e.clientY, name: d.name })
     const el = document.elementFromPoint(e.clientX, e.clientY)
@@ -97,6 +102,7 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
   }
 
   const endDrag = () => {
+    schLp.cancel()
     const d = dragRef.current
     if (d?.active && dropSlotRef.current) {
       if (d.kind === 'habit') scheduleHabit(d.id, dropSlotRef.current)
@@ -162,7 +168,11 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                   return (
                     <div key={sch.id} className="flex flex-col gap-1" style={{ padding: '8px 0' }}>
                       <div
-                        onPointerDown={(e) => !done && startDrag('schedule', sch.id, h.name, e)}
+                        onPointerDown={(e) => {
+                          if ((e.target as HTMLElement).closest('button')) return
+                          schLp.start({ schId: sch.id, name: h.name })
+                          if (!done) startDrag('schedule', sch.id, h.name, e)
+                        }}
                         style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: done ? 'default' : 'pointer', touchAction: 'none' }}
                       >
                         <span style={{ width: 8, height: 8, borderRadius: '50%', background: h.color, opacity: done ? 0.35 : 1, flexShrink: 0 }} />
@@ -200,7 +210,6 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
                         <button className="chip" style={{ padding: '4px 8px', fontSize: 12 }} onClick={(e) => { e.stopPropagation(); setWeekdaysFor(weekdaysFor === sch.id ? null : sch.id) }}>{weekdayLabel(sch.weekdays)}</button>
                         <button disabled={i === 0} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i - 1) }} style={{ color: i === 0 ? 'var(--border)' : 'var(--text3)' }}><ArrowUp size={16} strokeWidth={1.75} /></button>
                         <button disabled={i === items.length - 1} onClick={(e) => { e.stopPropagation(); moveScheduledHabit(sch.id, s.slot, i + 1) }} style={{ color: i === items.length - 1 ? 'var(--border)' : 'var(--text3)' }}><ArrowDown size={16} strokeWidth={1.75} /></button>
-                        <button onClick={(e) => { e.stopPropagation(); removeScheduledHabit(sch.id) }} style={{ color: 'var(--text3)' }}><Trash2 size={15} strokeWidth={1.75} /></button>
                       </div>
 
                       {timeFor === sch.id && (
@@ -242,6 +251,16 @@ export function SchedulePage({ onBack }: { onBack: () => void }) {
         <div className="pointer-events-none" style={{ position: 'fixed', left: dragPos.x + 12, top: dragPos.y + 12, zIndex: 90, transform: 'translate(-50%, -50%)', background: 'var(--canvas)', border: '1px solid var(--primary)', borderRadius: 12, padding: '8px 14px', boxShadow: '0 4px 16px rgba(0,0,0,0.16)', opacity: 0.88 }}>
           <span className="t-body" style={{ color: 'var(--text)', whiteSpace: 'nowrap' }}>{dragPos.name}</span>
         </div>
+      )}
+      {menu && (
+        <LongPressMenu
+          title={menu.name}
+          onClose={() => setMenu(null)}
+          actions={[
+            { label: '编辑', onClick: () => setTimeFor(menu.schId) },
+            { label: '删除', danger: true, confirm: true, confirmMessage: '确认删除该排期？', onClick: () => removeScheduledHabit(menu.schId) },
+          ]}
+        />
       )}
     </PageShell>
   )
