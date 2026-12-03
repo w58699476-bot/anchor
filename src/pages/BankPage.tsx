@@ -108,13 +108,13 @@ export function BankPage({ onBack }: { onBack: () => void }) {
                         <p className="t-small tabular" style={{ color: 'var(--text3)' }}>今日剩余 {remainMin} 分钟</p>
                       </div>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
                       {REDEEM_OPTIONS.map((r) => (
                         <button
                           key={r.minutes}
-                          className="chip flex-1"
+                          className="chip"
                           disabled={coins < r.coins}
-                          style={{ opacity: coins < r.coins ? 0.4 : 1, background: coins >= r.coins ? 'var(--primary)' : 'var(--surface)', color: coins >= r.coins ? 'var(--primary-ink)' : 'var(--text3)', fontSize: 'var(--fs-label)', whiteSpace: 'nowrap' }}
+                          style={{ flex: '1 1 auto', minWidth: 0, opacity: coins < r.coins ? 0.4 : 1, background: coins >= r.coins ? 'var(--primary)' : 'var(--surface)', color: coins >= r.coins ? 'var(--primary-ink)' : 'var(--text3)', fontSize: 'var(--fs-label)', whiteSpace: 'nowrap' }}
                           onClick={() => { if (spendCoins(r.coins)) grantTodayBonusById(app.id, r.minutes) }}
                         >
                           {r.label}

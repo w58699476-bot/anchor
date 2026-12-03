@@ -240,7 +240,7 @@ function localParseTasks(text: string): ParsedTask[] {
   return out
 }
 
-export async function parseOrSplitTasks(key: string, text: string): Promise<ParsedTask[]> {
+export async function parseOrSplitTasks(key: string, text: string, history?: string): Promise<ParsedTask[]> {
   if (!key) return localParseTasks(text)
   try {
     const now = new Date()
@@ -257,7 +257,7 @@ export async function parseOrSplitTasks(key: string, text: string): Promise<Pars
           },
           {
             role: 'user',
-            content: `今天是 ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} 星期${['日', '一', '二', '三', '四', '五', '六'][now.getDay()]}。请解析或拆解：${text}`,
+            content: `${history ? `之前对话：${history}\n` : ''}今天是 ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} 星期${['日', '一', '二', '三', '四', '五', '六'][now.getDay()]}。请解析或拆解：${text}`,
           },
         ],
         temperature: 0.3,
@@ -498,7 +498,7 @@ function buildQuestions(d: HabitCommandDraft): HabitQuestion[] {
   return qs
 }
 
-async function deepseekHabitDraft(key: string, text: string): Promise<HabitCommandDraft> {
+async function deepseekHabitDraft(key: string, text: string, history?: string): Promise<HabitCommandDraft> {
   const res = await fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
@@ -510,7 +510,7 @@ async function deepseekHabitDraft(key: string, text: string): Promise<HabitComma
           content:
             '你是习惯信息提取器。只输出纯 JSON 对象，禁止 Markdown 代码块。字段：name(习惯名,string)、time(提醒时间"HH:mm"，未提及则空字符串)、slot(时段"morning"|"afternoon"|"evening"，未提及则空字符串)、weekdays(number[]，0=周日..6=周六，未提及则空数组)、unit(计量单位，如词/页/分钟/次，未提及则空字符串)、normalValue(每次正常数量,number，未提及则 0)、fallbackValue(保底数量,number，未提及则 0)、kind("normal"|"quit"|"quantifiable"，戒除类如戒烟/不刷短视频为 quit，有明确数量为 quantifiable，否则 normal)、wishes(string[]，明确愿望)。只提取用户明说的信息，缺失字段一律留空/0/[]，绝不编造时间、数量、单位或周期。',
         },
-        { role: 'user', content: text },
+        { role: 'user', content: history ? `之前对话：${history}\n现在这句话：${text}` : text },
       ],
       temperature: 0.2,
       max_tokens: 400,
@@ -612,7 +612,7 @@ function localScheduleOverride(text: string, ctx: ScheduleContext): ScheduleOver
   return { kind, refId, title, date, action: isMove ? 'move' : 'skip', toDate }
 }
 
-export async function parseCommand(key: string, text: string, forceIntent?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard', context?: ScheduleContext): Promise<CommandResult> {
+export async function parseCommand(key: string, text: string, forceIntent?: 'task' | 'habit' | 'schedule' | 'navigate' | 'guard', context?: ScheduleContext, history?: string): Promise<CommandResult> {
   const t = text.trim()
   // 无意义字符（乱打的符号）直接判 unknown，与在线路径口径一致
   if (!t || !/[一-龥a-zA-Z0-9]/.test(t)) return { intent: 'unknown', message: '没解析出来，请换一种说法' }
@@ -631,20 +631,20 @@ export async function parseCommand(key: string, text: string, forceIntent?: 'tas
     case 'guard':
       return { intent: 'guard', message: '限额、拦截与冷静期属于应用监控的防沉迷设置，我不能直接帮你改，但可以带你过去。', target: 'monitor' }
     case 'habit': {
-      const draft = key ? await deepseekHabitDraft(key, t).catch(() => null) : null
+      const draft = key ? await deepseekHabitDraft(key, t, history).catch(() => null) : null
       const d = draft ?? localHabitDraft(t)
       return { intent: 'habit', draft: { ...d, questions: buildQuestions(d) }, local }
     }
     case 'schedule': {
       const ov = context ? localScheduleOverride(t, context) : null
       if (ov) return { intent: 'schedule', tasks: [], override: ov, local }
-      const tasks = await parseOrSplitTasks(key, t)
+      const tasks = await parseOrSplitTasks(key, t, history)
       // 排日程统一按一次性任务预览与落库，periodic 一律转 single
       const singles = tasks.map((task) => ({ ...task, type: 'single' as const, weekdays: [], parity: 'every' as const }))
       return singles.length ? { intent: 'schedule', tasks: singles, local } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
     }
     default: {
-      const tasks = await parseOrSplitTasks(key, t)
+      const tasks = await parseOrSplitTasks(key, t, history)
       return tasks.length ? { intent: 'task', tasks, local } : { intent: 'unknown', message: '没解析出来，请换一种说法' }
     }
   }

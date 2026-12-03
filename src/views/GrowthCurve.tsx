@@ -9,7 +9,7 @@ function daysAgo(dateStr: string, now: Date): number {
 /**
  * 复利成长线（全局一条）：
  * - 实线 = 真正攒下的累积量（来自 checkinDates 真实记录，只增不减）
- * - 虚线 = 照当前节奏继续下去的预估（先平后陡，示意，非承诺）
+ * - 虚线 = 复利指数预估（前期平缓、后期加速，示意非承诺）
  * - 「你在这里」标在当前点
  */
 export function GrowthCurve({ checkinDates }: { checkinDates: string[] }) {
@@ -21,21 +21,19 @@ export function GrowthCurve({ checkinDates }: { checkinDates: string[] }) {
     ? Math.floor((now.getTime() - new Date(dates[0] + 'T00:00:00').getTime()) / 86400000) + 1
     : 0
 
-  // 累积序列：每一天 = +1
   const pts = dates.map((_, i) => ({ x: i, y: i + 1 }))
   const lastX = Math.max(0, total - 1)
   const lastY = Math.max(0, total)
 
-  // 预估：近 7 天节奏为斜率，叠加复利加速度（先平后陡）
   const pace = weekNew / 7
   const horizon = 14
-  const accel = 0.02
+  const amp = Math.max(1, Math.ceil(pace * horizon))
 
   const W = 360
   const H = 280
   const PAD = 28
-  const projEndY = lastY + pace * horizon + 0.5 * accel * horizon * horizon
-  const maxY = Math.max(1, Math.ceil(Math.max(lastY, projEndY) * 1.12))
+  const projEndY = lastY + amp
+  const maxY = Math.max(1, Math.ceil(projEndY * 1.15))
   const maxX = Math.max(1, lastX + horizon)
 
   const px = (x: number) => PAD + (x / maxX) * (W - PAD * 2)
@@ -46,12 +44,13 @@ export function GrowthCurve({ checkinDates }: { checkinDates: string[] }) {
     ? `${solidPath} L${px(lastX).toFixed(1)},${py(0).toFixed(1)} L${px(0).toFixed(1)},${py(0).toFixed(1)} Z`
     : ''
 
-  // 预估虚线：按曲线采样（先平后陡）
-  const N = 24
+  // 复利指数预估：平滑期约六成贴地，之后陡升
+  const PROJ_N = 28
   const projPts: { x: number; y: number }[] = []
-  for (let i = 0; i <= N; i++) {
-    const t = (i / N) * horizon
-    projPts.push({ x: lastX + t, y: lastY + pace * t + 0.5 * accel * t * t })
+  for (let i = 0; i <= PROJ_N; i++) {
+    const f = i / PROJ_N
+    const y = lastY + amp * (Math.exp(3.5 * f) - 1) / (Math.exp(3.5) - 1)
+    projPts.push({ x: lastX + f * horizon, y })
   }
   const projPath = `M ${px(lastX).toFixed(1)},${py(lastY).toFixed(1)} ` + projPts.slice(1).map((p) => `L ${px(p.x).toFixed(1)},${py(p.y).toFixed(1)}`).join(' ')
 
@@ -59,12 +58,7 @@ export function GrowthCurve({ checkinDates }: { checkinDates: string[] }) {
   const markerY = py(lastY)
 
   return (
-    <div className="card" style={{ padding: 0, overflow: 'hidden', background: 'linear-gradient(180deg, #FFFFFF 0%, #F7FAFF 60%, #EDF4FF 100%)', borderRadius: 24 }}>
-      <div className="flex items-center justify-between" style={{ padding: '16px 20px 4px' }}>
-        <span className="t-card" style={{ fontWeight: 700 }}>攒下的成长线</span>
-        <span className="t-small" style={{ color: 'var(--text3)' }}>只增不减 · 断签只是变平</span>
-      </div>
-
+    <div className="card" style={{ width: '100%', padding: 0, overflow: 'hidden', background: 'linear-gradient(180deg, #FFFFFF 0%, #F7FAFF 60%, #EDF4FF 100%)', borderRadius: 24 }}>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: 'block' }}>
         <defs>
           <linearGradient id="gcFill" x1="0" y1="0" x2="1" y2="0">
@@ -76,18 +70,14 @@ export function GrowthCurve({ checkinDates }: { checkinDates: string[] }) {
         {/* 基线 */}
         <line x1={PAD} y1={py(0)} x2={W - PAD} y2={py(0)} stroke="#E3E9F4" strokeWidth="1" />
 
-        {/* 实线下淡蓝渐变填充（越往右越淡） */}
+        {/* 实线下淡蓝渐变填充 */}
         {areaPath && <path d={areaPath} fill="url(#gcFill)" />}
 
         {/* 实线 */}
-        {pts.length >= 2 ? (
-          <path d={solidPath} fill="none" stroke="#1E6FD9" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-        ) : null}
+        {pts.length >= 2 && <path d={solidPath} fill="none" stroke="#1E6FD9" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />}
 
-        {/* 预估虚线（先平后陡） */}
-        {pts.length >= 1 && (
-          <path d={projPath} fill="none" stroke="#9DBBDF" strokeWidth="1.8" strokeDasharray="5 5" strokeLinecap="round" strokeLinejoin="round" />
-        )}
+        {/* 复利指数虚线 */}
+        {pts.length >= 1 && <path d={projPath} fill="none" stroke="#9DBBDF" strokeWidth="1.8" strokeDasharray="5 5" strokeLinecap="round" strokeLinejoin="round" />}
 
         {/* 你在这里 */}
         {pts.length >= 1 && (
@@ -114,16 +104,6 @@ export function GrowthCurve({ checkinDates }: { checkinDates: string[] }) {
           <span className="t-brand tabular" style={{ color: '#0B57D0' }}>{weekNew}</span>
           <span className="t-label" style={{ color: 'var(--text3)' }}>本周新增</span>
         </div>
-      </div>
-
-      {/* 平台期文案 + 诚实说明 */}
-      <div className="flex flex-col gap-2" style={{ padding: '2px 20px 18px' }}>
-        <p className="t-body" style={{ color: 'var(--text)' }}>
-          效果最不明显的一段，是大多数人放弃的一段。
-        </p>
-        <p className="t-label" style={{ color: 'var(--text3)' }}>
-          实线是你一天天真正攒下的；虚线只是「照当前节奏继续」的示意，不是承诺。
-        </p>
       </div>
     </div>
   )

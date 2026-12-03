@@ -72,7 +72,8 @@ export function ChatPage({ onClose, onNavigate, messages, setMessages }: { onClo
     setCommand(null)
     const seq = ++reqSeq.current
     try {
-      const r = await parseCommand(settings.deepseekKey, text, undefined, { tasks, habits, scheduledHabits, studyApps })
+      const history = messages.slice(-8).map((m) => `${m.role === 'user' ? '用户' : 'AI'}：${m.text || ''}`).join('\n')
+      const r = await parseCommand(settings.deepseekKey, text, undefined, { tasks, habits, scheduledHabits, studyApps }, history)
       if (seq !== reqSeq.current) return
       setCommand(r)
       if (r.intent === 'habit') {

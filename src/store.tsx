@@ -293,7 +293,7 @@ interface AppContextValue {
   deposit: (trackId: TrackId, amount: number, from: { x: number; y: number }) => void
   saveHarvest: (subject: string, note: string, subjectId?: string) => void
 
-  addMemo: (text: string) => void
+  addMemo: (text: string, images?: string[]) => void
   removeMemo: (id: string) => void
   updateMemo: (id: string, text: string) => void
   addMemoImages: (id: string, urls: string[]) => void
@@ -460,7 +460,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const addStudyApp = (app: DockItem) =>
     setState((s) => {
-      if (s.studyApps.some((a) => a.url === app.url)) return s
+      const dup = app.packageName
+        ? s.studyApps.some((a) => a.packageName === app.packageName)
+        : s.studyApps.some((a) => a.url === app.url)
+      if (dup) return s
       return { ...s, studyApps: [...s.studyApps, app] }
     })
 
@@ -581,9 +584,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showEncouragement({ text: '收获已沉淀进速记。', source: '知识留存', kind: 'echo' })
   }
 
-  const addMemo = (text: string) => {
-    if (!text.trim()) return
-    setState((s) => ({ ...s, memos: [{ id: uid(), text: text.trim(), at: Date.now() }, ...s.memos] }))
+  const addMemo = (text: string, images: string[] = []) => {
+    if (!text.trim() && images.length === 0) return
+    setState((s) => ({ ...s, memos: [{ id: uid(), text: text.trim(), at: Date.now(), images }, ...s.memos] }))
   }
   const removeMemo = (id: string) => setState((s) => ({ ...s, memos: s.memos.filter((m) => m.id !== id) }))
   const updateMemo = (id: string, text: string) => setState((s) => ({ ...s, memos: s.memos.map((m) => (m.id === id ? { ...m, text } : m)) }))

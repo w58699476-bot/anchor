@@ -47,7 +47,7 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
   const { diary, addDiary, addNote, removeDiary, updateDiary } = useApp()
   const [tab, setTab] = useState<'diary' | 'note'>('diary')
 
-  // 日记（一天一篇）
+  // 日记（可一天多篇）
   const [diaryText, setDiaryText] = useState('')
   const [diaryTags, setDiaryTags] = useState<string[]>([])
   // 随笔（带标题）
@@ -69,12 +69,10 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
   const allTags = Array.from(new Set(diary.flatMap((d) => d.tags || []).filter(Boolean)))
 
   const today = dayStr(new Date())
-  const todayEntry = diaryEntries.find((d) => dayStr(new Date(d.at)) === today)
 
   const saveDiary = () => {
     if (!diaryText.trim()) return
-    if (todayEntry) updateDiary(todayEntry.id, { text: diaryText.trim(), tags: diaryTags })
-    else addDiary(diaryText, '', diaryTags)
+    addDiary(diaryText, '', diaryTags)
     setDiaryText('')
     setDiaryTags([])
   }
@@ -108,6 +106,15 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
 
   const fmt = (at: number) => new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 
+  const groupMap = new Map<string, DiaryEntry[]>()
+  for (const d of shownDiary) {
+    const k = dayStr(new Date(d.at))
+    const arr = groupMap.get(k) || []
+    arr.push(d)
+    groupMap.set(k, arr)
+  }
+  const diaryGroups = Array.from(groupMap.entries())
+
   return (
     <PageShell title="日记随笔" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
@@ -132,7 +139,6 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
             <div className="card flex flex-col gap-3 p-5">
               <div className="flex items-center justify-between">
                 <span className="t-label" style={{ color: 'var(--text2)' }}>今天 · {today}</span>
-                {todayEntry && <span className="t-small" style={{ color: 'var(--text3)' }}>今日已有记录，保存将覆盖</span>}
               </div>
               <textarea
                 value={diaryText}
@@ -144,21 +150,25 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
               />
               <TagBar tags={diaryTags} allTags={allTags} onAdd={(t) => setDiaryTags((p) => (p.includes(t) ? p : [...p, t]))} onRemove={(t) => setDiaryTags((p) => p.filter((x) => x !== t))} />
               <div className="flex justify-end">
-                <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={saveDiary}>{todayEntry ? '更新今日' : '保存今日'}</button>
+                <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={saveDiary}>保存今日</button>
               </div>
             </div>
-            <div className="flex flex-col gap-2">
-              {shownDiary.map((d) => (
-                <div key={d.id} className="task-card" onPointerDown={() => lp.start(d)} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
-                  <div className="min-w-0 flex-1">
-                    <div className="t-body" style={{ color: 'var(--text)' }}>{d.text}</div>
-                    <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                      {d.mood && <span>{d.mood} · </span>}
-                      <span>{new Date(d.at).toLocaleDateString('zh-CN')}</span>
-                      {(d.tags || []).map((t) => <span key={t} className="t-small" style={{ background: 'var(--surface)', color: 'var(--text2)', borderRadius: 9999, padding: '1px 8px' }}>{t}</span>)}
+            <div className="flex flex-col gap-3">
+              {diaryGroups.map(([date, entries]) => (
+                <div key={date} className="flex flex-col gap-2">
+                  <span className="t-label" style={{ color: 'var(--text2)' }}>{date}</span>
+                  {entries.map((d) => (
+                    <div key={d.id} className="task-card" onPointerDown={() => lp.start(d)} onPointerUp={lp.cancel} onPointerLeave={lp.cancel}>
+                      <div className="min-w-0 flex-1">
+                        <div className="t-body" style={{ color: 'var(--text)' }}>{d.text}</div>
+                        <div className="t-label" style={{ color: 'var(--text3)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                          {d.mood && <span>{d.mood} · </span>}
+                          <span>{fmt(d.at)}</span>
+                          {(d.tags || []).map((t) => <span key={t} className="t-small" style={{ background: 'var(--surface)', color: 'var(--text2)', borderRadius: 9999, padding: '1px 8px' }}>{t}</span>)}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeDiary(d.id)}><X size={16} strokeWidth={1.75} /></button>
+                  ))}
                 </div>
               ))}
             </div>
@@ -191,7 +201,6 @@ export function DiaryPage({ onBack }: { onBack: () => void }) {
                       {(d.tags || []).map((t) => <span key={t} className="t-small" style={{ background: 'var(--surface)', color: 'var(--text2)', borderRadius: 9999, padding: '1px 8px' }}>{t}</span>)}
                     </div>
                   </div>
-                  <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeDiary(d.id)}><X size={16} strokeWidth={1.75} /></button>
                 </div>
               ))}
             </div>
@@ -300,6 +309,8 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
 
   const isSaved = savedQuotes.some((x) => x.text.trim() === current.text.trim())
   const filtered = savedQuotes.filter((q) => filter === 'all' || (q.kind || 'quote') === filter)
+  const [quoteMenu, setQuoteMenu] = useState<{ index: number; text: string } | null>(null)
+  const qlp = useLongPress<{ index: number; text: string }>((p) => setQuoteMenu(p))
 
   return (
     <PageShell title="金句与故事" onBack={onBack}>
@@ -361,7 +372,7 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
           {filtered.map((q) => {
             const realIndex = savedQuotes.indexOf(q)
             return (
-              <div key={q.id || q.text} className="task-card">
+              <div key={q.id || q.text} className="task-card" onPointerDown={() => qlp.start({ index: realIndex, text: q.text })} onPointerUp={qlp.cancel} onPointerLeave={qlp.cancel}>
                 <div className="min-w-0 flex-1" onClick={() => setCurrent(q)} style={{ cursor: 'pointer' }}>
                   <div className="flex items-center gap-2">
                     <span className="t-small" style={{ color: 'var(--text3)', background: 'var(--surface)', borderRadius: 9999, padding: '1px 8px' }}>{q.kind === 'story' ? '故事' : '金句'}</span>
@@ -370,12 +381,19 @@ export function QuotesPage({ onBack, initialId }: { onBack: () => void; initialI
                   <div className="t-body" style={{ color: 'var(--text)' }}>{q.text}</div>
                   <div className="t-label" style={{ color: 'var(--text3)' }}>{q.source}</div>
                 </div>
-                <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeQuote(realIndex)}><X size={16} strokeWidth={1.75} /></button>
               </div>
             )
           })}
         </div>
       </div>
+
+      {quoteMenu && (
+        <LongPressMenu
+          title={quoteMenu.text}
+          onClose={() => setQuoteMenu(null)}
+          actions={[{ label: '删除', danger: true, confirm: true, onClick: () => removeQuote(quoteMenu.index) }]}
+        />
+      )}
     </PageShell>
   )
 }
@@ -436,6 +454,7 @@ function pickImages(onDone: (urls: string[]) => void) {
 export function MemosPage({ onBack }: { onBack: () => void }) {
   const { memos, addMemo, removeMemo, updateMemo, addMemoImages, removeMemoImage } = useApp()
   const [memo, setMemo] = useState('')
+  const [newImages, setNewImages] = useState<string[]>([])
   const [menu, setMenu] = useState<null | { id: string; text: string }>(null)
   const [editMemo, setEditMemo] = useState<string | null>(null)
   const [editText, setEditText] = useState('')
@@ -446,9 +465,19 @@ export function MemosPage({ onBack }: { onBack: () => void }) {
   return (
     <PageShell title="备忘录" onBack={onBack}>
       <div className="flex flex-col gap-4 pt-2">
-        <div className="flex items-center gap-2">
-          <input className="capsule-input" placeholder="记一笔…" value={memo} onChange={(e) => setMemo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { addMemo(memo); setMemo('') } }} />
-          <button className="back-btn" style={{ width: 48, height: 48, flexShrink: 0 }} onClick={() => { addMemo(memo); setMemo('') }}>+</button>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <input className="capsule-input" placeholder="记一笔…" value={memo} onChange={(e) => setMemo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { addMemo(memo, newImages); setMemo(''); setNewImages([]) } }} />
+            <button className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0 }} onClick={() => pickImages((urls) => setNewImages((p) => [...p, ...urls]))}><ImageIcon size={15} strokeWidth={1.75} />图片</button>
+            <button className="back-btn" style={{ width: 48, height: 48, flexShrink: 0 }} onClick={() => { addMemo(memo, newImages); setMemo(''); setNewImages([]) }}>+</button>
+          </div>
+          {newImages.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {newImages.map((u, i) => (
+                <img key={i} src={u} alt="" onClick={() => setNewImages((p) => p.filter((_, j) => j !== i))} style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 12, cursor: 'pointer', background: 'var(--surface)' }} />
+              ))}
+            </div>
+          )}
         </div>
         <div className="flex flex-col gap-2">
           {memos.map((m) => {
@@ -467,7 +496,6 @@ export function MemosPage({ onBack }: { onBack: () => void }) {
                       <span className="t-body flex-1 min-w-0" style={{ color: 'var(--text)' }}>{m.text}</span>
                       <button className="chip" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={(e) => { e.stopPropagation(); pickImages((urls) => addMemoImages(m.id, urls)) }}><ImageIcon size={15} strokeWidth={1.75} />图片</button>
                       <span className="t-label tabular" style={{ color: 'var(--text3)' }}>{new Date(m.at).toLocaleDateString('zh-CN')}</span>
-                      <button className="t-body" style={{ color: 'var(--text3)' }} onClick={() => removeMemo(m.id)}><X size={16} strokeWidth={1.75} /></button>
                     </>
                   )}
                 </div>

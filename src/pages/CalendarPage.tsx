@@ -194,7 +194,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
 
   const renderItem = (it: CalItem, idx: number, isToday: boolean) => {
     return (
-      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '10px 12px', opacity: it.done ? 0.55 : 1 }} onPointerDown={(e) => startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
+      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '12px 14px', opacity: it.done ? 0.55 : 1 }} onPointerDown={(e) => startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
         <span style={{ width: 8, height: 8, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', flexShrink: 0 }} />
         <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
           <span className="t-body" style={{ color: 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -230,7 +230,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   const selItems = itemsForDate(selected)
   const selIsToday = dayStr(selected) === todayStr
   const renderDayList = () => (
-    <div className="flex flex-col gap-2">
+    <div className="card flex flex-col gap-2 p-4">
       <div className="flex items-center justify-between">
         <span className="t-card" style={{ color: 'var(--text)', fontWeight: 600 }}>
           {selected.getMonth() + 1} 月 {selected.getDate()} 日 · 周{WEEKDAYS[selected.getDay()]}
@@ -285,7 +285,8 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
         {/* 周视图：周条 + 当日列表 */}
         {view === 'week' && (
           <>
-            <div onPointerDown={onStripPointerDown} onPointerMove={onStripPointerMove} onPointerUp={onStripPointerUp} style={{ touchAction: 'pan-y' }}>
+            <div className="card flex flex-col gap-2 p-4" onPointerDown={onStripPointerDown} onPointerMove={onStripPointerMove} onPointerUp={onStripPointerUp} style={{ touchAction: 'pan-y' }}>
+              <span className="t-label" style={{ color: 'var(--text2)' }}>{cursor.getFullYear()} 年 {cursor.getMonth() + 1} 月</span>
               <div className="grid grid-cols-7" style={{ gap: 4 }}>
                 {weekDays(cursor).map((d) => {
                   const ds = dayStr(d)
@@ -319,34 +320,37 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
         {/* 月视图：整月网格（高度下调）+ 当日列表 */}
         {view === 'month' && (
           <>
-            <div className="grid grid-cols-7" style={{ gap: 4 }}>
-              {WEEKDAYS.map((w) => (
-                <div key={w} className="t-small" style={{ textAlign: 'center', color: 'var(--text3)', padding: '2px 0' }}>周{w}</div>
-              ))}
-              {monthDays(cursor).map((d) => {
-                const ds = dayStr(d)
-                const isCur = d.getMonth() === cursor.getMonth()
-                const items = itemsOf(d)
-                const isSel = ds === dayStr(selected)
-                const isToday = ds === todayStr
-                return (
-                  <button
-                    key={ds}
-                    onClick={() => setSelected(d)}
-                    style={{
-                      height: 34,
-                      borderRadius: 10,
-                      border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)',
-                      background: isToday ? '#E8F0FE' : 'var(--surface)',
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
-                      opacity: isCur ? 1 : 0.4,
-                    }}
-                  >
-                    <span className="tabular" style={{ fontSize: 14, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
-                    {renderDots(items)}
-                  </button>
-                )
-              })}
+            <div className="card flex flex-col gap-2 p-4">
+              <span className="t-label" style={{ color: 'var(--text2)' }}>{cursor.getFullYear()} 年 {cursor.getMonth() + 1} 月</span>
+              <div className="grid grid-cols-7" style={{ gap: 4 }}>
+                {WEEKDAYS.map((w) => (
+                  <div key={w} className="t-small" style={{ textAlign: 'center', color: 'var(--text3)', padding: '1px 0' }}>周{w}</div>
+                ))}
+                {monthDays(cursor).map((d) => {
+                  const ds = dayStr(d)
+                  const isCur = d.getMonth() === cursor.getMonth()
+                  const items = itemsOf(d)
+                  const isSel = ds === dayStr(selected)
+                  const isToday = ds === todayStr
+                  return (
+                    <button
+                      key={ds}
+                      onClick={() => setSelected(d)}
+                      style={{
+                        height: 24,
+                        borderRadius: 8,
+                        border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)',
+                        background: isToday ? '#E8F0FE' : 'var(--surface)',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
+                        opacity: isCur ? 1 : 0.4,
+                      }}
+                    >
+                      <span className="tabular" style={{ fontSize: 13, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
+                      {renderDots(items)}
+                    </button>
+                  )
+                })}
+              </div>
             </div>
             <div className="flex flex-col gap-2" style={{ marginTop: 16 }}>{renderDayList()}</div>
           </>

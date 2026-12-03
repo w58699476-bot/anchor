@@ -89,7 +89,6 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
     addStudyApp({ id: `s${Date.now()}`, name: customName.trim(), url, glyph: customGlyph })
     setCustomName('')
     setCustomUrl('')
-    setAdding(false)
   }
 
   const openInstalledPicker = async () => {
@@ -101,7 +100,6 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
 
   const addInstalled = (app: InstalledApp) => {
     addStudyApp({ id: `pkg-${app.packageName}`, name: app.name, url: '', glyph: 'app', packageName: app.packageName, icon: app.iconUrl })
-    setAdding(false)
     setSearchQuery('')
   }
 
@@ -177,19 +175,27 @@ export function StudyPage({ onBack }: { onBack: () => void }) {
 
           {adding && (
             <div className="flex flex-col gap-3" style={{ marginTop: 16 }}>
+              <div className="flex items-center justify-between">
+                <span className="t-label" style={{ color: 'var(--text2)' }}>{pickerMode === 'installed' ? '选择已安装应用' : '添加应用'}</span>
+                <button className="chip" onClick={() => setAdding(false)}>完成</button>
+              </div>
               {pickerMode === 'installed' ? (
                 <>
                   <input className="capsule-input" placeholder="搜索已安装应用" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
                   <div className="no-scroll flex flex-col" style={{ maxHeight: 260, overflowY: 'auto' }}>
-                    {installedApps.filter((a) => !searchQuery.trim() || a.name.toLowerCase().includes(searchQuery.trim().toLowerCase())).map((a) => (
-                      <button key={a.packageName} onClick={() => addInstalled(a)} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px', borderBottom: '1px solid var(--surface)', textAlign: 'left', width: '100%' }}>
-                        <AppAvatar app={{ name: a.name, packageName: a.packageName, iconUrl: a.iconUrl }} size={36} />
-                        <div className="flex-1 min-w-0">
-                          <span className="t-body" style={{ color: 'var(--text)' }}>{a.name}</span>
-                          <p className="t-small" style={{ color: 'var(--text3)' }}>{a.packageName}</p>
-                        </div>
-                      </button>
-                    ))}
+                    {installedApps.filter((a) => !searchQuery.trim() || a.name.toLowerCase().includes(searchQuery.trim().toLowerCase())).map((a) => {
+                      const added = studyApps.some((x) => x.packageName === a.packageName)
+                      return (
+                        <button key={a.packageName} onClick={() => { if (!added) addInstalled(a) }} disabled={added} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 4px', borderBottom: '1px solid var(--surface)', textAlign: 'left', width: '100%', opacity: added ? 0.45 : 1 }}>
+                          <AppAvatar app={{ name: a.name, packageName: a.packageName, iconUrl: a.iconUrl }} size={36} />
+                          <div className="flex-1 min-w-0">
+                            <span className="t-body" style={{ color: 'var(--text)' }}>{a.name}</span>
+                            <p className="t-small" style={{ color: 'var(--text3)' }}>{a.packageName}</p>
+                          </div>
+                          {added && <span className="t-small" style={{ color: '#137333', whiteSpace: 'nowrap' }}>已添加 ✓</span>}
+                        </button>
+                      )
+                    })}
                     {installedApps.length === 0 && <p className="t-label" style={{ color: 'var(--text3)', padding: '8px 0' }}>未读取到已安装应用</p>}
                   </div>
                   <button className="chip self-start" onClick={() => setPickerMode('custom')}>其他方式（内置模板 / 自填 Scheme）</button>
