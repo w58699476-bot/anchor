@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ArrowLeft, Check, Plus } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Palette, Plus } from 'lucide-react'
 import type { ThemeId } from '../types'
 import { THEMES } from '../data'
 import { useApp } from '../store'
@@ -127,7 +127,7 @@ function UpdatePanel() {
   )
 }
 
-export function SettingsPage({ onBack }: { onBack: () => void }) {
+export function SettingsPage({ onBack, onOpenStyleLab }: { onBack: () => void; onOpenStyleLab?: () => void }) {
   const { settings, updateSettings, resetAll, exportJSON, importJSON } = useApp()
   const fileRef = useRef<HTMLInputElement | null>(null)
   const opacityPct = Math.round(settings.glassOpacity * 100)
@@ -183,6 +183,48 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
             Anchor
           </div>
         </div>
+
+        {onOpenStyleLab && (
+          <button
+            type="button"
+            onClick={onOpenStyleLab}
+            className="card flex items-center justify-between gap-3"
+            style={{
+              width: '100%',
+              marginTop: 18,
+              padding: '14px 16px',
+              background: 'var(--surface-high)',
+              border: '1px solid var(--border)',
+              textAlign: 'left',
+            }}
+          >
+            <div className="flex items-center gap-3" style={{ minWidth: 0 }}>
+              <span
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 12,
+                  background: 'var(--focus-ring)',
+                  color: 'var(--primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Palette size={19} strokeWidth={1.85} />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <p className="t-card" style={{ color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  界面风格实验室
+                  <span className="t-small" style={{ background: '#D3E3FD', color: '#0B57D0', padding: '1px 7px', borderRadius: 9999, fontWeight: 600 }}>临时</span>
+                </p>
+                <p className="t-label" style={{ color: 'var(--text3)' }}>对比 A 圆润 / B 方框 / C 开放 三套首页样机</p>
+              </div>
+            </div>
+            <ChevronRight size={18} strokeWidth={1.8} style={{ color: 'var(--text3)', flexShrink: 0 }} />
+          </button>
+        )}
 
         {/* theme */}
         <h2 className="t-h1" style={{ textAlign: 'center', marginTop: 24 }}>主题</h2>

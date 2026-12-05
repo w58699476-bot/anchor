@@ -19,6 +19,7 @@ import { SetupWizard } from './components/SetupWizard'
 import { HabitsPage } from './pages/HabitsPage'
 import { SchedulePage } from './pages/SchedulePage'
 import { CalendarPage } from './pages/CalendarPage'
+import { StyleLabPage } from './pages/StyleLabPage'
 import type { Msg } from './pages/ChatPage'
 import type { MonitoredApp } from './types'
 import { FireLayer } from './views/FireLayer'
@@ -27,7 +28,7 @@ import { TaskDoneToast } from './views/TaskDoneToast'
 import { BottomHint } from './views/BottomHint'
 
 type PageId = 'today' | 'note' | 'growth' | 'settings'
-type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank' | 'monitor' | 'habits' | 'schedule' | 'calendar'
+type OverlayId = 'study' | 'todos' | 'diary' | 'quotes' | 'memos' | 'boredom' | 'finance' | 'bank' | 'monitor' | 'habits' | 'schedule' | 'calendar' | 'styleLab'
 
 const TABS: { id: PageId; label: string; icon: LucideIcon }[] = [
   { id: 'today', label: '今日', icon: CalendarDays },
@@ -213,7 +214,7 @@ export default function App() {
   const navigate = (target: string, focusId?: string) => {
     setMenuOpen(false)
     if (target === 'quotes') setQuoteFocusId(focusId ?? null)
-    if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank' || target === 'monitor' || target === 'habits' || target === 'schedule' || target === 'calendar') {
+    if (target === 'study' || target === 'todos' || target === 'diary' || target === 'quotes' || target === 'memos' || target === 'boredom' || target === 'finance' || target === 'bank' || target === 'monitor' || target === 'habits' || target === 'schedule' || target === 'calendar' || target === 'styleLab') {
       setOverlay(target)
     } else if (target === 'growth' || target === 'settings' || target === 'note') {
       setOverlay(null)
@@ -237,7 +238,7 @@ export default function App() {
       {page === 'today' && <HomePage onNavigate={navigate} chatMessages={chatMessages} setChatMessages={setChatMessages} />}
       {page === 'note' && <NotesPage onBack={() => setPage('today')} />}
       {page === 'growth' && <GrowthPage onBack={() => setPage('today')} />}
-      {page === 'settings' && <SettingsPage onBack={() => setPage('today')} />}
+      {page === 'settings' && <SettingsPage onBack={() => setPage('today')} onOpenStyleLab={() => setOverlay('styleLab')} />}
 
       {/* bottom nav */}
       {!overlay && !menuOpen && (
@@ -295,6 +296,7 @@ export default function App() {
             {overlay === 'habits' && <HabitsPage onBack={() => setOverlay(null)} />}
             {overlay === 'schedule' && <SchedulePage onBack={() => setOverlay(null)} />}
             {overlay === 'calendar' && <CalendarPage onBack={() => setOverlay(null)} onNavigate={navigate} />}
+            {overlay === 'styleLab' && <StyleLabPage onBack={() => setOverlay(null)} />}
           </div>
         </OverlayErrorBoundary>
       )}

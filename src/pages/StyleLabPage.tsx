@@ -1,0 +1,273 @@
+import React, { useState } from 'react'
+import {
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  Flame,
+  GraduationCap,
+  PenLine,
+  Settings,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import {
+  STYLE_LAB_THEMES,
+  STYLE_LAB_VARIANT_ORDER,
+  styleLabThemeToCssVars,
+} from '../styleLabThemes'
+import type { StyleLabVariant } from '../styleLabThemes'
+import './StyleLabPage.css'
+
+interface MockEntry {
+  id: string
+  label: string
+  meta: string
+  badge?: number
+  icon: LucideIcon
+}
+
+interface MockFocusItem {
+  id: string
+  title: string
+  time: string
+  tag: string
+  initialDone: boolean
+}
+
+interface MockNavItem {
+  id: string
+  label: string
+  icon: LucideIcon
+}
+
+const MOCK_HEADER = {
+  brand: 'Anchor',
+  dateLabel: '12月6日 · 周日',
+  greeting: '早安，专注当下',
+}
+
+const MOCK_SEARCH = {
+  placeholder: '告诉 AI 你想做什么…',
+  action: '问 AI',
+}
+
+const MOCK_ENTRIES: MockEntry[] = [
+  { id: 'schedule', label: '日程', meta: '3 项待办', badge: 3, icon: CalendarDays },
+  { id: 'study', label: '学习区', meta: '专注 45m', icon: GraduationCap },
+  { id: 'habits', label: '习惯培养', meta: '连胜 12 天', icon: Flame },
+]
+
+const MOCK_FOCUS_ITEMS: MockFocusItem[] = [
+  { id: 'f1', title: '完成英语精读第 4 篇', time: '09:30', tag: '学习', initialDone: true },
+  { id: 'f2', title: '整理本周复盘与下周计划', time: '14:00', tag: '日程', initialDone: false },
+  { id: 'f3', title: '睡前阅读 20 分钟', time: '21:00', tag: '习惯', initialDone: false },
+]
+
+const MOCK_QUOTE = {
+  kicker: '每日金句',
+  text: '复利不是某一天突然爆发，而是你在无人看见的每一天，依然把最小的一步走稳。',
+  source: 'Anchor 每日锚点',
+}
+
+const MOCK_STORY = {
+  kicker: '每日小故事',
+  title: '一厘米的坚持',
+  text: '日本木工匠人每天开工前只做一件事：把刨刀磨到能削出蝉翼般的木花。他说，真正拉开十年差距的，不是某次冲刺，而是每天多校准的那一毫米。',
+}
+
+const MOCK_NAV_ITEMS: MockNavItem[] = [
+  { id: 'today', label: '今日', icon: CalendarDays },
+  { id: 'note', label: '速记', icon: PenLine },
+  { id: 'growth', label: '复利成长', icon: TrendingUp },
+  { id: 'settings', label: '设置', icon: Settings },
+]
+
+export function StyleLabPage({ onBack }: { onBack: () => void }) {
+  const [variant, setVariant] = useState<StyleLabVariant>('rounded')
+  const [doneIds, setDoneIds] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(MOCK_FOCUS_ITEMS.map((item) => [item.id, item.initialDone])),
+  )
+  const [storyExpanded, setStoryExpanded] = useState(false)
+  const [activeNavId, setActiveNavId] = useState('today')
+
+  const theme = STYLE_LAB_THEMES[variant]
+  const themeVars = styleLabThemeToCssVars(theme)
+  const completedCount = MOCK_FOCUS_ITEMS.filter((item) => doneIds[item.id]).length
+
+  const toggleFocus = (id: string) => {
+    setDoneIds((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  return (
+    <div className="lab-page">
+      {/* 实验室顶部切换栏 */}
+      <header className="lab-topbar">
+        <div className="lab-topbar-row">
+          <button className="lab-back-btn" onClick={onBack} aria-label="返回设置">
+            <ArrowLeft size={18} strokeWidth={1.9} />
+          </button>
+          <div className="lab-title-group">
+            <span className="lab-title">界面风格实验室</span>
+            <span className="lab-tag-temp">临时样机</span>
+          </div>
+        </div>
+
+        <div className="lab-switcher" role="tablist" aria-label="界面风格切换">
+          {STYLE_LAB_VARIANT_ORDER.map((id) => {
+            const item = STYLE_LAB_THEMES[id]
+            const active = variant === id
+            return (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={active}
+                className={`lab-switch-btn ${active ? 'is-active' : ''}`}
+                onClick={() => setVariant(id)}
+              >
+                {item.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="lab-summary-strip">{theme.summary}</div>
+      </header>
+
+      {/* 共用同一套样机结构，仅通过 CSS 变量与变体属性切换 */}
+      <div className="lab-mockup" data-lab-variant={variant} style={themeVars}>
+        <div className="lab-scroll no-scroll">
+          {/* 顶部问候 */}
+          <div className="lab-hero">
+            <div className="lab-hero-meta">
+              <span className="lab-hero-brand">{MOCK_HEADER.brand}</span>
+              <span>{MOCK_HEADER.dateLabel}</span>
+            </div>
+            <h1 className="lab-hero-title">{MOCK_HEADER.greeting}</h1>
+          </div>
+
+          {/* AI 搜索框 */}
+          <button type="button" className="lab-search" aria-label={MOCK_SEARCH.placeholder}>
+            <span className="lab-search-icon">
+              <Sparkles size={16} strokeWidth={1.9} />
+            </span>
+            <span className="lab-search-placeholder">{MOCK_SEARCH.placeholder}</span>
+            <span className="lab-search-action">{MOCK_SEARCH.action}</span>
+          </button>
+
+          {/* 三个入口：日程 / 学习区 / 习惯培养 */}
+          <div className="lab-entries-grid">
+            {MOCK_ENTRIES.map((entry) => {
+              const Icon = entry.icon
+              return (
+                <button key={entry.id} type="button" className="lab-entry">
+                  <span className="lab-entry-icon">
+                    <Icon size={17} strokeWidth={1.85} />
+                  </span>
+                  <span className="lab-entry-text">
+                    <span className="lab-entry-title">{entry.label}</span>
+                    <span className="lab-entry-meta">{entry.meta}</span>
+                  </span>
+                  {entry.badge !== undefined && (
+                    <span className="lab-entry-badge">{entry.badge}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* 今日重点 */}
+          <section className="lab-section">
+            <div className="lab-section-head">
+              <h2 className="lab-section-title">今日重点</h2>
+              <span className="lab-section-meta">
+                {completedCount} / {MOCK_FOCUS_ITEMS.length} 已完成
+              </span>
+            </div>
+
+            <div className="lab-card">
+              <div className="lab-focus-list">
+                {MOCK_FOCUS_ITEMS.map((item) => {
+                  const done = !!doneIds[item.id]
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`lab-focus-row ${done ? 'is-done' : ''}`}
+                      onClick={() => toggleFocus(item.id)}
+                    >
+                      <span className="lab-focus-check">
+                        {done && <Check size={12} strokeWidth={2.75} />}
+                      </span>
+                      <span className="lab-focus-content">
+                        <span className="lab-focus-title">{item.title}</span>
+                        <span className="lab-focus-time">{item.time}</span>
+                      </span>
+                      <span className="lab-focus-tag">{item.tag}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </section>
+
+          {/* 金句 / 故事区域 */}
+          <section className="lab-section">
+            <div className="lab-section-head">
+              <h2 className="lab-section-title">每日灵感</h2>
+              <span className="lab-section-meta">金句与故事</span>
+            </div>
+
+            <div className="lab-quote-stack">
+              <div className="lab-card lab-card--alt lab-quote-card">
+                <div className="lab-quote-kicker-row">
+                  <span className="lab-quote-kicker">{MOCK_QUOTE.kicker}</span>
+                </div>
+                <p className="lab-quote-text">“{MOCK_QUOTE.text}”</p>
+                <p className="lab-quote-source">—— {MOCK_QUOTE.source}</p>
+              </div>
+
+              <div className="lab-card lab-story-block">
+                <div className="lab-quote-kicker-row">
+                  <span className="lab-quote-kicker">{MOCK_STORY.kicker}</span>
+                </div>
+                <p className="lab-story-title">{MOCK_STORY.title}</p>
+                <p className={`lab-story-text ${storyExpanded ? '' : 'is-clamped'}`}>
+                  {MOCK_STORY.text}
+                </p>
+                <button
+                  type="button"
+                  className="lab-story-toggle"
+                  onClick={() => setStoryExpanded((v) => !v)}
+                >
+                  {storyExpanded ? '收起' : '展开'}
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        {/* 底部导航示意 */}
+        <nav className="lab-bottom-nav" aria-label="底部导航示意">
+          {MOCK_NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            const active = activeNavId === item.id
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`lab-nav-item ${active ? 'is-active' : ''}`}
+                onClick={() => setActiveNavId(item.id)}
+              >
+                <span className="lab-nav-pill">
+                  <Icon size={17} strokeWidth={1.8} />
+                </span>
+                <span className="lab-nav-label">{item.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </div>
+    </div>
+  )
+}
