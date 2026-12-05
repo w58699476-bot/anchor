@@ -15,6 +15,7 @@ import {
   STYLE_LAB_THEMES,
   STYLE_LAB_VARIANT_ORDER,
   styleLabThemeToCssVars,
+  styleLabThemeToDataAttrs,
 } from '../styleLabThemes'
 import type { StyleLabVariant } from '../styleLabThemes'
 import './StyleLabPage.css'
@@ -84,7 +85,7 @@ const MOCK_NAV_ITEMS: MockNavItem[] = [
 ]
 
 export function StyleLabPage({ onBack }: { onBack: () => void }) {
-  const [variant, setVariant] = useState<StyleLabVariant>('rounded')
+  const [variant, setVariant] = useState<StyleLabVariant>('ledger')
   const [doneIds, setDoneIds] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(MOCK_FOCUS_ITEMS.map((item) => [item.id, item.initialDone])),
   )
@@ -93,6 +94,8 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
 
   const theme = STYLE_LAB_THEMES[variant]
   const themeVars = styleLabThemeToCssVars(theme)
+  const themeAttrs = styleLabThemeToDataAttrs(theme)
+  const icon = theme.icon
   const completedCount = MOCK_FOCUS_ITEMS.filter((item) => doneIds[item.id]).length
 
   const toggleFocus = (id: string) => {
@@ -105,7 +108,7 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
       <header className="lab-topbar">
         <div className="lab-topbar-row">
           <button className="lab-back-btn" onClick={onBack} aria-label="返回设置">
-            <ArrowLeft size={18} strokeWidth={1.9} />
+            <ArrowLeft size={18} strokeWidth={1.75} />
           </button>
           <div className="lab-title-group">
             <span className="lab-title">界面风格实验室</span>
@@ -125,23 +128,24 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
                 className={`lab-switch-btn ${active ? 'is-active' : ''}`}
                 onClick={() => setVariant(id)}
               >
-                {item.label}
+                <span className="lab-switch-name">{item.label}</span>
+                <span className="lab-switch-en">{item.enName}</span>
               </button>
             )
           })}
         </div>
 
-        <div className="lab-summary-strip">{theme.summary}</div>
+        <div className="lab-summary-strip">{theme.principle}</div>
       </header>
 
-      {/* 共用同一套样机结构，仅通过 CSS 变量与变体属性切换 */}
-      <div className="lab-mockup" data-lab-variant={variant} style={themeVars}>
+      {/* 共用同一套样机结构：tokens → CSS 变量，layout trait → data-* 属性 */}
+      <div className="lab-mockup" {...themeAttrs} style={themeVars}>
         <div className="lab-scroll no-scroll">
           {/* 顶部问候 */}
           <div className="lab-hero">
             <div className="lab-hero-meta">
               <span className="lab-hero-brand">{MOCK_HEADER.brand}</span>
-              <span>{MOCK_HEADER.dateLabel}</span>
+              <span className="lab-hero-date">{MOCK_HEADER.dateLabel}</span>
             </div>
             <h1 className="lab-hero-title">{MOCK_HEADER.greeting}</h1>
           </div>
@@ -149,7 +153,7 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
           {/* AI 搜索框 */}
           <button type="button" className="lab-search" aria-label={MOCK_SEARCH.placeholder}>
             <span className="lab-search-icon">
-              <Sparkles size={theme.searchIconGlyphSize} strokeWidth={theme.iconStrokeWidth} />
+              <Sparkles size={icon.search} strokeWidth={icon.stroke} />
             </span>
             <span className="lab-search-placeholder">{MOCK_SEARCH.placeholder}</span>
             <span className="lab-search-action">{MOCK_SEARCH.action}</span>
@@ -161,16 +165,18 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
               const Icon = entry.icon
               return (
                 <button key={entry.id} type="button" className="lab-entry">
-                  <span className="lab-entry-icon-wrap">
-                    <span className="lab-entry-icon">
-                      <Icon size={theme.entryIconGlyphSize} strokeWidth={theme.iconStrokeWidth} />
-                    </span>
-                    {entry.badge !== undefined && (
-                      <span className="lab-entry-badge">{entry.badge}</span>
-                    )}
+                  <span className="lab-entry-icon">
+                    <Icon size={icon.entry} strokeWidth={icon.stroke} />
                   </span>
                   <span className="lab-entry-text">
-                    <span className="lab-entry-title">{entry.label}</span>
+                    <span className="lab-entry-title-row">
+                      <span className="lab-entry-title">{entry.label}</span>
+                      {entry.badge !== undefined && (
+                        <span className="lab-entry-badge" aria-label={`${entry.badge} 项待办`}>
+                          {entry.badge}
+                        </span>
+                      )}
+                    </span>
                     <span className="lab-entry-meta">{entry.meta}</span>
                   </span>
                 </button>
@@ -179,7 +185,7 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
           </div>
 
           {/* 今日重点 */}
-          <section className="lab-section">
+          <section className="lab-section lab-section--focus">
             <div className="lab-section-head">
               <h2 className="lab-section-title">今日重点</h2>
               <span className="lab-section-meta">
@@ -187,41 +193,40 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
               </span>
             </div>
 
-            <div className="lab-card lab-card--focus">
-              <div className="lab-focus-list">
-                {MOCK_FOCUS_ITEMS.map((item) => {
-                  const done = !!doneIds[item.id]
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`lab-focus-row ${done ? 'is-done' : ''}`}
-                      onClick={() => toggleFocus(item.id)}
-                    >
-                      <span className="lab-focus-check">
-                        {done && <Check size={12} strokeWidth={2.75} />}
-                      </span>
-                      <span className="lab-focus-content">
-                        <span className="lab-focus-title">{item.title}</span>
-                        <span className="lab-focus-time">{item.time}</span>
-                      </span>
-                      <span className="lab-focus-tag">{item.tag}</span>
-                    </button>
-                  )
-                })}
-              </div>
+            <div className="lab-focus-list">
+              {MOCK_FOCUS_ITEMS.map((item) => {
+                const done = !!doneIds[item.id]
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`lab-focus-row ${done ? 'is-done' : ''}`}
+                    aria-pressed={done}
+                    onClick={() => toggleFocus(item.id)}
+                  >
+                    <span className="lab-focus-check">
+                      {done && <Check size={icon.check} strokeWidth={2.4} />}
+                    </span>
+                    <span className="lab-focus-content">
+                      <span className="lab-focus-title">{item.title}</span>
+                      <span className="lab-focus-time">{item.time}</span>
+                    </span>
+                    <span className="lab-focus-tag">{item.tag}</span>
+                  </button>
+                )
+              })}
             </div>
           </section>
 
           {/* 金句 / 故事区域 */}
-          <section className="lab-section">
+          <section className="lab-section lab-section--inspiration">
             <div className="lab-section-head">
               <h2 className="lab-section-title">每日灵感</h2>
               <span className="lab-section-meta">金句与故事</span>
             </div>
 
             <div className="lab-quote-stack">
-              <div className="lab-card lab-card--alt lab-quote-card">
+              <div className="lab-quote">
                 <div className="lab-quote-kicker-row">
                   <span className="lab-quote-kicker">{MOCK_QUOTE.kicker}</span>
                 </div>
@@ -229,7 +234,7 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
                 <p className="lab-quote-source">—— {MOCK_QUOTE.source}</p>
               </div>
 
-              <div className="lab-card lab-story-block">
+              <div className="lab-story">
                 <div className="lab-quote-kicker-row">
                   <span className="lab-quote-kicker">{MOCK_STORY.kicker}</span>
                 </div>
@@ -259,10 +264,11 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
                 key={item.id}
                 type="button"
                 className={`lab-nav-item ${active ? 'is-active' : ''}`}
+                aria-current={active ? 'page' : undefined}
                 onClick={() => setActiveNavId(item.id)}
               >
-                <span className="lab-nav-pill">
-                  <Icon size={theme.navIconGlyphSize} strokeWidth={theme.iconStrokeWidth} />
+                <span className="lab-nav-icon">
+                  <Icon size={icon.nav} strokeWidth={icon.stroke} />
                 </span>
                 <span className="lab-nav-label">{item.label}</span>
               </button>

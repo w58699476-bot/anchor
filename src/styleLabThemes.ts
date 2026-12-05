@@ -1,581 +1,414 @@
 import type React from 'react'
 
-export type StyleLabVariant = 'rounded' | 'box' | 'open'
+/**
+ * 界面风格实验室 · 主题系统
+ *
+ * 设计约定：
+ * 1. 页面结构只有一份（StyleLabPage），主题由两部分组成：
+ *    - tokens：颜色 / 字体 / 字阶 / 间距 / 圆角 / 阴影，全部输出为 --lab-* CSS 变量；
+ *    - layout：构图特征（trait），输出为 data-* 属性，由 CSS 按特征而非主题名切换版式。
+ * 2. trait 与主题解耦：任何新主题都可以自由组合 hero / search / entries / focus / inspiration / nav / heading，
+ *    以后推广到全应用时，只需把同一套 token 名与 trait 名用到其他页面即可。
+ */
 
-export const STYLE_LAB_VARIANT_ORDER: StyleLabVariant[] = ['rounded', 'box', 'open']
+export type StyleLabVariant = 'ledger' | 'paper' | 'basalt'
+
+export const STYLE_LAB_VARIANT_ORDER: StyleLabVariant[] = ['ledger', 'paper', 'basalt']
+
+export interface StyleLabLayout {
+  /** 页首：masthead 报头横线 / editorial 杂志式大标题 / compact 紧凑 */
+  hero: 'masthead' | 'editorial' | 'compact'
+  /** 搜索：field 直角输入框 / underline 下划线 / capsule 实体胶囊 */
+  search: 'field' | 'underline' | 'capsule'
+  /** 三入口：table 三栏表格 / index 目录式列表 / bento 拼贴 */
+  entries: 'table' | 'index' | 'bento'
+  /** 今日重点：ledger 时间轴表格 / airy 留白列表 / panel 单层面板 */
+  focus: 'ledger' | 'airy' | 'panel'
+  /** 每日灵感：ruled 线框引文 / epigraph 题记 / tiles 双瓦片 */
+  inspiration: 'ruled' | 'epigraph' | 'tiles'
+  /** 底部导航：ruled 分栏刻度 / text 纯文字 / dock 悬浮坞 */
+  nav: 'ruled' | 'text' | 'dock'
+  /** 区块标题：indexed 编号 / serif 宋体 / plain 无装饰 */
+  heading: 'indexed' | 'serif' | 'plain'
+  /** 区块顺序（CSS order），可调整阅读层级但不增删信息 */
+  order: { search: number; entries: number; focus: number; inspiration: number }
+}
+
+export interface StyleLabTokens {
+  // 色彩层次：底 → 表面 → 次表面 → 抬升面
+  bg: string
+  surface: string
+  surface2: string
+  surface3: string
+  navBg: string
+  line: string
+  lineStrong: string
+  text: string
+  text2: string
+  text3: string
+  accent: string
+  accentInk: string
+  accentSoft: string
+  checkFill: string
+  checkInk: string
+  /** 三入口各自的色调（日程 / 学习区 / 习惯培养） */
+  tone1: string
+  tone1Soft: string
+  tone2: string
+  tone2Soft: string
+  tone3: string
+  tone3Soft: string
+
+  // 字体
+  fontSans: string
+  fontDisplay: string
+  fontTitle: string
+  fontQuote: string
+  fontNum: string
+
+  // 字阶（字号 / 字重 / 行高 / 字距）
+  sizeDisplay: string
+  weightDisplay: string
+  lhDisplay: string
+  trackDisplay: string
+  sizeTitle: string
+  weightTitle: string
+  trackTitle: string
+  sizeLabel: string
+  weightLabel: string
+  sizeBody: string
+  weightBody: string
+  sizeMeta: string
+  sizeCaption: string
+  sizeQuote: string
+  lhQuote: string
+  sizeStoryTitle: string
+  /** 全页允许出现的最高字重 */
+  weightStrong: string
+
+  // 间距
+  pageX: string
+  pageTop: string
+  pageBottom: string
+  sectionGap: string
+  stackGap: string
+  rowMin: string
+  searchH: string
+
+  // 圆角
+  rSurface: string
+  rControl: string
+  rChip: string
+  rCheck: string
+
+  // 材质
+  shadowSurface: string
+  shadowDock: string
+}
+
+export interface StyleLabIconSpec {
+  entry: number
+  search: number
+  nav: number
+  check: number
+  stroke: number
+}
 
 export interface StyleLabTheme {
   id: StyleLabVariant
-  code: 'A' | 'B' | 'C'
   label: string
-  summary: string
-
-  // 背景
-  bgPage: string
-  bgSubtle: string
-  bgNav: string
-
-  // 卡片底
-  cardBg: string
-  cardBgAlt: string
-  cardPadding: string
-  focusCardPadding: string
-  focusRowBg: string
-  focusListGap: string
-
-  // 边框与分割线
-  borderColor: string
-  borderStrong: string
-  cardBorder: string
-  dividerColor: string
-  focusRowDivider: string
-  quoteBorderLeft: string
-  navBorderTop: string
-  navItemDivider: string
-  checkboxBorder: string
-
-  // 主色与降饱和品牌色
-  primary: string
-  primarySoft: string
-  primaryInk: string
-  brandColor: string
-
-  // 文字色与层级
-  textPrimary: string
-  textSecondary: string
-  textMuted: string
-  heroTitleSize: string
-  heroTitleWeight: string
-  heroTitleTracking: string
-  sectionTitleSize: string
-  sectionTitleWeight: string
-  entryTitleSize: string
-  entryTitleWeight: string
-  focusTitleSize: string
-  focusTitleWeight: string
-  metaTextSize: string
-  tagTextSize: string
-  placeholderSize: string
-  quoteTextSize: string
-
-  // 图标规格
-  entryIconGlyphSize: number
-  searchIconGlyphSize: number
-  navIconGlyphSize: number
-  iconStrokeWidth: number
-
-  // 圆角
-  radiusCard: string
-  radiusButton: string
-  radiusIcon: string
-  radiusBadge: string
-  radiusCheckbox: string
-  radiusNavPill: string
-
-  // 阴影
-  shadowCard: string
-  shadowSearch: string
-  shadowNav: string
-
-  // 搜索框形状
-  searchRadius: string
-  searchBg: string
-  searchBorder: string
-  searchBorderBottom: string
-  searchHeight: string
-  searchPaddingX: string
-  searchIconBoxSize: string
-  searchIconBg: string
-  searchIconBorder: string
-  searchIconColor: string
-  searchActionBg: string
-  searchActionColor: string
-  searchActionBorder: string
-  searchActionPadding: string
-
-  // 入口形状
-  entryRadius: string
-  entryBg: string
-  entryBorder: string
-  entryBorderBottom: string
-  entryGridBg: string
-  entryGridBorder: string
-  entryGridPadding: string
-  entryGridRadius: string
-  entryGap: string
-  entryPadding: string
-  entryAlign: 'center' | 'flex-start'
-  entryTextAlign: 'center' | 'left'
-  entryIconBg: string
-  entryIconBorder: string
-  entryIconColor: string
-  entryIconSize: string
-  entryActiveBg: string
-
-  // 标签、故事按钮与底部导航形态
-  tagBg: string
-  tagBorder: string
-  tagColor: string
-  tagPadding: string
-  storyToggleColor: string
-  navActiveBg: string
-  navActiveColor: string
-  navActiveBorder: string
-  navActiveIndicatorColor: string
-
-  // 间距与节奏
-  pagePaddingX: string
-  sectionGap: string
-  focusRowPadding: string
-  scrollPaddingBottom: string
+  enName: string
+  principle: string
+  layout: StyleLabLayout
+  tokens: StyleLabTokens
+  icon: StyleLabIconSpec
 }
+
+const SANS =
+  '"PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif'
+const SERIF =
+  '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif'
+const MONO = '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace'
 
 export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
-  rounded: {
-    id: 'rounded',
-    code: 'A',
-    label: 'A 圆润',
-    summary: '浅灰蓝卡片 · 大圆角 · 胶囊搜索框 · 蓝色主色',
+  // ─────────────────────────────────────────────────────────────
+  // 刻度 Ledger：全直角、网格秩序、墨线 + 铁锈红信号
+  // ─────────────────────────────────────────────────────────────
+  ledger: {
+    id: 'ledger',
+    label: '刻度',
+    enName: 'Ledger',
+    principle: '全直角网格 · 墨线定结构 · 等宽数字 · 铁锈红只做信号',
+    layout: {
+      hero: 'masthead',
+      search: 'field',
+      entries: 'table',
+      focus: 'ledger',
+      inspiration: 'ruled',
+      nav: 'ruled',
+      heading: 'indexed',
+      order: { search: 1, entries: 2, focus: 3, inspiration: 4 },
+    },
+    tokens: {
+      bg: '#E8E6E0',
+      surface: '#F3F1EB',
+      surface2: '#DEDBD3',
+      surface3: '#F3F1EB',
+      navBg: '#F3F1EB',
+      line: '#CCC8BE',
+      lineStrong: '#1F2022',
+      text: '#1F2022',
+      text2: '#4C4D50',
+      text3: '#63625C',
+      accent: '#B4441F',
+      accentInk: '#F6F3EC',
+      accentSoft: 'rgba(180, 68, 31, 0.10)',
+      checkFill: '#1F2022',
+      checkInk: '#F3F1EB',
+      tone1: '#1F2022',
+      tone1Soft: 'transparent',
+      tone2: '#1F2022',
+      tone2Soft: 'transparent',
+      tone3: '#1F2022',
+      tone3Soft: 'transparent',
 
-    bgPage: '#F6F9FD',
-    bgSubtle: '#EEF4FC',
-    bgNav: '#FFFFFF',
+      fontSans: SANS,
+      fontDisplay: SANS,
+      fontTitle: SANS,
+      fontQuote: SANS,
+      fontNum: MONO,
 
-    cardBg: '#ECF2FA',
-    cardBgAlt: '#E6EEF9',
-    cardPadding: '16px 18px',
-    focusCardPadding: '16px 18px',
-    focusRowBg: 'rgba(255, 255, 255, 0.72)',
-    focusListGap: '8px',
+      sizeDisplay: '22px',
+      weightDisplay: '500',
+      lhDisplay: '1.36',
+      trackDisplay: '0',
+      sizeTitle: '13px',
+      weightTitle: '600',
+      trackTitle: '0.12em',
+      sizeLabel: '15px',
+      weightLabel: '600',
+      sizeBody: '15px',
+      weightBody: '500',
+      sizeMeta: '12px',
+      sizeCaption: '11px',
+      sizeQuote: '16px',
+      lhQuote: '1.72',
+      sizeStoryTitle: '15px',
+      weightStrong: '600',
 
-    borderColor: '#D9E5F7',
-    borderStrong: '#B7CEF2',
-    cardBorder: '1px solid #D9E5F7',
-    dividerColor: '#DCE6F5',
-    focusRowDivider: 'none',
-    quoteBorderLeft: 'none',
-    navBorderTop: '1px solid #E6EEF8',
-    navItemDivider: 'none',
-    checkboxBorder: '#B7CEF2',
+      pageX: '20px',
+      pageTop: '16px',
+      pageBottom: '32px',
+      sectionGap: '28px',
+      stackGap: '12px',
+      rowMin: '56px',
+      searchH: '52px',
 
-    primary: '#0B57D0',
-    primarySoft: '#D3E3FD',
-    primaryInk: '#FFFFFF',
-    brandColor: '#0B57D0',
+      rSurface: '0px',
+      rControl: '0px',
+      rChip: '0px',
+      rCheck: '0px',
 
-    textPrimary: '#162033',
-    textSecondary: '#46566E',
-    textMuted: '#6E7F99',
-    heroTitleSize: '26px',
-    heroTitleWeight: '600',
-    heroTitleTracking: '-0.02em',
-    sectionTitleSize: '15px',
-    sectionTitleWeight: '600',
-    entryTitleSize: '13.5px',
-    entryTitleWeight: '600',
-    focusTitleSize: '14px',
-    focusTitleWeight: '500',
-    metaTextSize: '12px',
-    tagTextSize: '11px',
-    placeholderSize: '14px',
-    quoteTextSize: '14.5px',
-
-    entryIconGlyphSize: 17,
-    searchIconGlyphSize: 16,
-    navIconGlyphSize: 17,
-    iconStrokeWidth: 1.85,
-
-    radiusCard: '24px',
-    radiusButton: '9999px',
-    radiusIcon: '14px',
-    radiusBadge: '9999px',
-    radiusCheckbox: '9999px',
-    radiusNavPill: '9999px',
-
-    shadowCard: '0 2px 10px rgba(15, 42, 92, 0.04)',
-    shadowSearch: '0 4px 16px rgba(11, 87, 208, 0.07)',
-    shadowNav: '0 -2px 12px rgba(15, 42, 92, 0.04)',
-
-    searchRadius: '9999px',
-    searchBg: '#FFFFFF',
-    searchBorder: '1px solid #D4E2F7',
-    searchBorderBottom: '1px solid #D4E2F7',
-    searchHeight: '54px',
-    searchPaddingX: '16px',
-    searchIconBoxSize: '28px',
-    searchIconBg: '#D3E3FD',
-    searchIconBorder: 'none',
-    searchIconColor: '#0B57D0',
-    searchActionBg: '#EBF2FE',
-    searchActionColor: '#0B57D0',
-    searchActionBorder: '1px solid transparent',
-    searchActionPadding: '5px 12px',
-
-    entryRadius: '20px',
-    entryBg: '#ECF2FA',
-    entryBorder: '1px solid #D9E5F7',
-    entryBorderBottom: '1px solid #D9E5F7',
-    entryGridBg: 'transparent',
-    entryGridBorder: 'none',
-    entryGridPadding: '0px',
-    entryGridRadius: '20px',
-    entryGap: '10px',
-    entryPadding: '14px 10px',
-    entryAlign: 'center',
-    entryTextAlign: 'center',
-    entryIconBg: '#D8E7FD',
-    entryIconBorder: '1px solid transparent',
-    entryIconColor: '#0B57D0',
-    entryIconSize: '36px',
-    entryActiveBg: '#E0ECFC',
-
-    tagBg: '#D8E7FD',
-    tagBorder: '1px solid transparent',
-    tagColor: '#0B57D0',
-    tagPadding: '3px 10px',
-    storyToggleColor: '#0B57D0',
-    navActiveBg: '#D3E3FD',
-    navActiveColor: '#0B57D0',
-    navActiveBorder: '1px solid transparent',
-    navActiveIndicatorColor: 'transparent',
-
-    pagePaddingX: '16px',
-    sectionGap: '16px',
-    focusRowPadding: '11px 12px',
-    scrollPaddingBottom: '22px',
+      shadowSurface: 'none',
+      shadowDock: 'none',
+    },
+    icon: { entry: 20, search: 18, nav: 20, check: 13, stroke: 1.5 },
   },
 
-  box: {
-    id: 'box',
-    code: 'B',
-    label: 'B 方框',
-    summary: '暖米纸张底 · 零圆角网格 · 克制墨蓝与细线分隔',
+  // ─────────────────────────────────────────────────────────────
+  // 素笺 Paper：无框、留白、宋体标题、松烟墨绿
+  // ─────────────────────────────────────────────────────────────
+  paper: {
+    id: 'paper',
+    label: '素笺',
+    enName: 'Paper',
+    principle: '不画框只排字 · 宋体做标题 · 大留白分层 · 纯文字导航',
+    layout: {
+      hero: 'editorial',
+      search: 'underline',
+      entries: 'index',
+      focus: 'airy',
+      inspiration: 'epigraph',
+      nav: 'text',
+      heading: 'serif',
+      order: { search: 1, entries: 3, focus: 2, inspiration: 4 },
+    },
+    tokens: {
+      bg: '#F5F2EA',
+      surface: 'transparent',
+      surface2: '#EDE8DD',
+      surface3: '#EDE8DD',
+      navBg: '#F5F2EA',
+      line: '#DED8CB',
+      lineStrong: '#B9B1A1',
+      text: '#25231F',
+      text2: '#58544C',
+      text3: '#6E695F',
+      accent: '#3E5C4B',
+      accentInk: '#F5F2EA',
+      accentSoft: 'rgba(62, 92, 75, 0.08)',
+      checkFill: '#3E5C4B',
+      checkInk: '#F5F2EA',
+      tone1: '#58544C',
+      tone1Soft: 'transparent',
+      tone2: '#58544C',
+      tone2Soft: 'transparent',
+      tone3: '#58544C',
+      tone3Soft: 'transparent',
 
-    bgPage: '#F3F1EC',
-    bgSubtle: '#F0ECE4',
-    bgNav: '#FCFBF8',
+      fontSans: SANS,
+      fontDisplay: SERIF,
+      fontTitle: SERIF,
+      fontQuote: SERIF,
+      fontNum: '"Iowan Old Style", Georgia, ' + SERIF,
 
-    cardBg: '#FCFBF8',
-    cardBgAlt: '#FCFBF8',
-    cardPadding: '18px',
-    focusCardPadding: '0px 16px',
-    focusRowBg: '#FCFBF8',
-    focusListGap: '0px',
+      sizeDisplay: '30px',
+      weightDisplay: '400',
+      lhDisplay: '1.34',
+      trackDisplay: '0.02em',
+      sizeTitle: '17px',
+      weightTitle: '500',
+      trackTitle: '0.04em',
+      sizeLabel: '16px',
+      weightLabel: '400',
+      sizeBody: '16px',
+      weightBody: '400',
+      sizeMeta: '13px',
+      sizeCaption: '12px',
+      sizeQuote: '19px',
+      lhQuote: '1.82',
+      sizeStoryTitle: '17px',
+      weightStrong: '500',
 
-    borderColor: '#D8D2C7',
-    borderStrong: '#262A31',
-    cardBorder: '1px solid #262A31',
-    dividerColor: '#D8D2C7',
-    focusRowDivider: '1px solid #D8D2C7',
-    quoteBorderLeft: 'none',
-    navBorderTop: '1px solid #262A31',
-    navItemDivider: '1px solid #D8D2C7',
-    checkboxBorder: '#A8A296',
+      pageX: '28px',
+      pageTop: '36px',
+      pageBottom: '40px',
+      sectionGap: '44px',
+      stackGap: '16px',
+      rowMin: '60px',
+      searchH: '52px',
 
-    primary: '#234E7A',
-    primarySoft: 'rgba(35, 78, 122, 0.08)',
-    primaryInk: '#FCFBF8',
-    brandColor: '#6F737A',
+      rSurface: '0px',
+      rControl: '0px',
+      rChip: '0px',
+      rCheck: '9999px',
 
-    textPrimary: '#191C20',
-    textSecondary: '#6F737A',
-    textMuted: '#6F737A',
-    heroTitleSize: '30px',
-    heroTitleWeight: '650',
-    heroTitleTracking: '-0.025em',
-    sectionTitleSize: '20px',
-    sectionTitleWeight: '650',
-    entryTitleSize: '17px',
-    entryTitleWeight: '600',
-    focusTitleSize: '16px',
-    focusTitleWeight: '560',
-    metaTextSize: '13px',
-    tagTextSize: '13px',
-    placeholderSize: '15px',
-    quoteTextSize: '15.5px',
-
-    entryIconGlyphSize: 22,
-    searchIconGlyphSize: 22,
-    navIconGlyphSize: 22,
-    iconStrokeWidth: 1.7,
-
-    radiusCard: '0px',
-    radiusButton: '0px',
-    radiusIcon: '0px',
-    radiusBadge: '0px',
-    radiusCheckbox: '0px',
-    radiusNavPill: '0px',
-
-    shadowCard: '0 1px 0 rgba(25, 28, 32, 0.04)',
-    shadowSearch: '0 1px 0 rgba(25, 28, 32, 0.04)',
-    shadowNav: 'none',
-
-    searchRadius: '0px',
-    searchBg: '#FCFBF8',
-    searchBorder: '1px solid #262A31',
-    searchBorderBottom: '1px solid #262A31',
-    searchHeight: '52px',
-    searchPaddingX: '12px',
-    searchIconBoxSize: '34px',
-    searchIconBg: '#F0ECE4',
-    searchIconBorder: '1px solid #D8D2C7',
-    searchIconColor: '#2B3138',
-    searchActionBg: '#234E7A',
-    searchActionColor: '#FCFBF8',
-    searchActionBorder: '1px solid #234E7A',
-    searchActionPadding: '6px 12px',
-
-    entryRadius: '0px',
-    entryBg: '#FCFBF8',
-    entryBorder: 'none',
-    entryBorderBottom: 'none',
-    entryGridBg: '#D8D2C7',
-    entryGridBorder: '1px solid #262A31',
-    entryGridPadding: '0px',
-    entryGridRadius: '0px',
-    entryGap: '1px',
-    entryPadding: '14px 12px',
-    entryAlign: 'flex-start',
-    entryTextAlign: 'left',
-    entryIconBg: '#F0ECE4',
-    entryIconBorder: '1px solid #D8D2C7',
-    entryIconColor: '#2B3138',
-    entryIconSize: '40px',
-    entryActiveBg: '#F0ECE4',
-
-    tagBg: 'transparent',
-    tagBorder: '1px solid #CFC8BA',
-    tagColor: '#6F737A',
-    tagPadding: '2px 8px',
-    storyToggleColor: '#6F737A',
-    navActiveBg: 'rgba(35, 78, 122, 0.08)',
-    navActiveColor: '#234E7A',
-    navActiveBorder: '1px solid #234E7A',
-    navActiveIndicatorColor: 'transparent',
-
-    pagePaddingX: '20px',
-    sectionGap: '24px',
-    focusRowPadding: '16px 0px',
-    scrollPaddingBottom: 'calc(64px + 28px + env(safe-area-inset-bottom, 0px))',
+      shadowSurface: 'none',
+      shadowDock: 'none',
+    },
+    icon: { entry: 18, search: 18, nav: 18, check: 12, stroke: 1.3 },
   },
 
-  open: {
-    id: 'open',
-    code: 'C',
-    label: 'C 开放',
-    summary: '柔白纸底 · 无框留白 · 字阶秩序与细线分区',
+  // ─────────────────────────────────────────────────────────────
+  // 暮岩 Basalt：暖深色分层、黄铜点睛、拼贴入口、悬浮坞
+  // ─────────────────────────────────────────────────────────────
+  basalt: {
+    id: 'basalt',
+    label: '暮岩',
+    enName: 'Basalt',
+    principle: '暖深色四级表面 · 黄铜点睛 · 拼贴入口 · 悬浮坞导航',
+    layout: {
+      hero: 'compact',
+      search: 'capsule',
+      entries: 'bento',
+      focus: 'panel',
+      inspiration: 'tiles',
+      nav: 'dock',
+      heading: 'plain',
+      order: { search: 1, entries: 2, focus: 3, inspiration: 4 },
+    },
+    tokens: {
+      bg: '#161513',
+      surface: '#211F1C',
+      surface2: '#2A2723',
+      surface3: '#2E2B26',
+      navBg: 'transparent',
+      line: 'rgba(237, 225, 205, 0.08)',
+      lineStrong: 'rgba(237, 225, 205, 0.22)',
+      text: '#EEE8DD',
+      text2: '#B9B0A2',
+      text3: '#91897D',
+      accent: '#D4A866',
+      accentInk: '#1D1812',
+      accentSoft: 'rgba(212, 168, 102, 0.14)',
+      checkFill: '#D4A866',
+      checkInk: '#1D1812',
+      tone1: '#D4A866',
+      tone1Soft: 'rgba(212, 168, 102, 0.14)',
+      tone2: '#A3B89C',
+      tone2Soft: 'rgba(163, 184, 156, 0.14)',
+      tone3: '#D69377',
+      tone3Soft: 'rgba(214, 147, 119, 0.14)',
 
-    bgPage: '#FAF8F3',
-    bgSubtle: 'transparent',
-    bgNav: '#FAF8F3',
+      fontSans: SANS,
+      fontDisplay: SANS,
+      fontTitle: SANS,
+      fontQuote: SERIF,
+      fontNum: SANS,
 
-    cardBg: 'transparent',
-    cardBgAlt: 'transparent',
-    cardPadding: '0px',
-    focusCardPadding: '0px',
-    focusRowBg: 'transparent',
-    focusListGap: '0px',
+      sizeDisplay: '26px',
+      weightDisplay: '500',
+      lhDisplay: '1.3',
+      trackDisplay: '-0.01em',
+      sizeTitle: '15px',
+      weightTitle: '500',
+      trackTitle: '0.02em',
+      sizeLabel: '16px',
+      weightLabel: '500',
+      sizeBody: '15px',
+      weightBody: '400',
+      sizeMeta: '13px',
+      sizeCaption: '12px',
+      sizeQuote: '17px',
+      lhQuote: '1.78',
+      sizeStoryTitle: '16px',
+      weightStrong: '600',
 
-    borderColor: '#E4DED2',
-    borderStrong: '#CFC8BA',
-    cardBorder: 'none',
-    dividerColor: '#E4DED2',
-    focusRowDivider: '1px solid #E4DED2',
-    quoteBorderLeft: '2px solid #CFC8BA',
-    navBorderTop: '1px solid #E4DED2',
-    navItemDivider: 'none',
-    checkboxBorder: '#BFB8AC',
+      pageX: '16px',
+      pageTop: '20px',
+      pageBottom: '24px',
+      sectionGap: '24px',
+      stackGap: '12px',
+      rowMin: '56px',
+      searchH: '56px',
 
-    primary: '#2C5A86',
-    primarySoft: 'transparent',
-    primaryInk: '#FAF8F3',
-    brandColor: '#7B7F86',
+      rSurface: '20px',
+      rControl: '18px',
+      rChip: '9999px',
+      rCheck: '7px',
 
-    textPrimary: '#17191D',
-    textSecondary: '#7B7F86',
-    textMuted: '#7B7F86',
-    heroTitleSize: '30px',
-    heroTitleWeight: '650',
-    heroTitleTracking: '-0.025em',
-    sectionTitleSize: '20px',
-    sectionTitleWeight: '650',
-    entryTitleSize: '17px',
-    entryTitleWeight: '600',
-    focusTitleSize: '16px',
-    focusTitleWeight: '560',
-    metaTextSize: '13px',
-    tagTextSize: '13px',
-    placeholderSize: '15px',
-    quoteTextSize: '16px',
-
-    entryIconGlyphSize: 22,
-    searchIconGlyphSize: 22,
-    navIconGlyphSize: 22,
-    iconStrokeWidth: 1.7,
-
-    radiusCard: '0px',
-    radiusButton: '6px',
-    radiusIcon: '0px',
-    radiusBadge: '9999px',
-    radiusCheckbox: '4px',
-    radiusNavPill: '0px',
-
-    shadowCard: 'none',
-    shadowSearch: 'none',
-    shadowNav: 'none',
-
-    searchRadius: '0px',
-    searchBg: 'transparent',
-    searchBorder: 'none',
-    searchBorderBottom: '1px solid #CFC8BA',
-    searchHeight: '48px',
-    searchPaddingX: '0px',
-    searchIconBoxSize: '24px',
-    searchIconBg: 'transparent',
-    searchIconBorder: 'none',
-    searchIconColor: '#2C5A86',
-    searchActionBg: 'transparent',
-    searchActionColor: '#2C5A86',
-    searchActionBorder: 'none',
-    searchActionPadding: '4px 0px',
-
-    entryRadius: '0px',
-    entryBg: 'transparent',
-    entryBorder: 'none',
-    entryBorderBottom: '1px solid #E4DED2',
-    entryGridBg: 'transparent',
-    entryGridBorder: 'none',
-    entryGridPadding: '0px',
-    entryGridRadius: '0px',
-    entryGap: '16px',
-    entryPadding: '12px 0px 14px',
-    entryAlign: 'flex-start',
-    entryTextAlign: 'left',
-    entryIconBg: 'transparent',
-    entryIconBorder: 'none',
-    entryIconColor: '#2B3138',
-    entryIconSize: '24px',
-    entryActiveBg: 'transparent',
-
-    tagBg: 'transparent',
-    tagBorder: 'none',
-    tagColor: '#7B7F86',
-    tagPadding: '0px',
-    storyToggleColor: '#7B7F86',
-    navActiveBg: 'transparent',
-    navActiveColor: '#17191D',
-    navActiveBorder: 'none',
-    navActiveIndicatorColor: '#17191D',
-
-    pagePaddingX: '20px',
-    sectionGap: '28px',
-    focusRowPadding: '16px 0px',
-    scrollPaddingBottom: 'calc(64px + 28px + env(safe-area-inset-bottom, 0px))',
+      shadowSurface: 'inset 0 1px 0 rgba(255, 244, 226, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35)',
+      shadowDock: 'inset 0 1px 0 rgba(255, 244, 226, 0.06), 0 12px 32px rgba(0, 0, 0, 0.5)',
+    },
+    icon: { entry: 20, search: 18, nav: 20, check: 13, stroke: 1.6 },
   },
 }
 
+const toKebab = (key: string) => key.replace(/[A-Z]|[0-9]+/g, (m) => `-${m.toLowerCase()}`)
+
+/** tokens → --lab-* CSS 变量；layout.order → --lab-order-* */
 export function styleLabThemeToCssVars(theme: StyleLabTheme): React.CSSProperties {
+  const vars: Record<string, string | number> = {}
+  for (const [key, value] of Object.entries(theme.tokens)) {
+    vars[`--lab-${toKebab(key)}`] = value
+  }
+  for (const [key, value] of Object.entries(theme.layout.order)) {
+    vars[`--lab-order-${key}`] = value
+  }
+  return vars as React.CSSProperties
+}
+
+/** layout trait → data-* 属性，CSS 按特征切换构图 */
+export function styleLabThemeToDataAttrs(theme: StyleLabTheme): Record<string, string> {
+  const { hero, search, entries, focus, inspiration, nav, heading } = theme.layout
   return {
-    '--lab-bg-page': theme.bgPage,
-    '--lab-bg-subtle': theme.bgSubtle,
-    '--lab-bg-nav': theme.bgNav,
-
-    '--lab-card-bg': theme.cardBg,
-    '--lab-card-bg-alt': theme.cardBgAlt,
-    '--lab-card-padding': theme.cardPadding,
-    '--lab-focus-card-padding': theme.focusCardPadding,
-    '--lab-focus-row-bg': theme.focusRowBg,
-    '--lab-focus-list-gap': theme.focusListGap,
-
-    '--lab-border-color': theme.borderColor,
-    '--lab-border-strong': theme.borderStrong,
-    '--lab-card-border': theme.cardBorder,
-    '--lab-divider-color': theme.dividerColor,
-    '--lab-focus-row-divider': theme.focusRowDivider,
-    '--lab-quote-border-left': theme.quoteBorderLeft,
-    '--lab-nav-border-top': theme.navBorderTop,
-    '--lab-nav-item-divider': theme.navItemDivider,
-    '--lab-checkbox-border': theme.checkboxBorder,
-
-    '--lab-primary': theme.primary,
-    '--lab-primary-soft': theme.primarySoft,
-    '--lab-primary-ink': theme.primaryInk,
-    '--lab-brand-color': theme.brandColor,
-
-    '--lab-text-primary': theme.textPrimary,
-    '--lab-text-secondary': theme.textSecondary,
-    '--lab-text-muted': theme.textMuted,
-    '--lab-hero-title-size': theme.heroTitleSize,
-    '--lab-hero-title-weight': theme.heroTitleWeight,
-    '--lab-hero-title-tracking': theme.heroTitleTracking,
-    '--lab-section-title-size': theme.sectionTitleSize,
-    '--lab-section-title-weight': theme.sectionTitleWeight,
-    '--lab-entry-title-size': theme.entryTitleSize,
-    '--lab-entry-title-weight': theme.entryTitleWeight,
-    '--lab-focus-title-size': theme.focusTitleSize,
-    '--lab-focus-title-weight': theme.focusTitleWeight,
-    '--lab-meta-text-size': theme.metaTextSize,
-    '--lab-tag-text-size': theme.tagTextSize,
-    '--lab-placeholder-size': theme.placeholderSize,
-    '--lab-quote-text-size': theme.quoteTextSize,
-
-    '--lab-radius-card': theme.radiusCard,
-    '--lab-radius-button': theme.radiusButton,
-    '--lab-radius-icon': theme.radiusIcon,
-    '--lab-radius-badge': theme.radiusBadge,
-    '--lab-radius-checkbox': theme.radiusCheckbox,
-    '--lab-radius-nav-pill': theme.radiusNavPill,
-
-    '--lab-shadow-card': theme.shadowCard,
-    '--lab-shadow-search': theme.shadowSearch,
-    '--lab-shadow-nav': theme.shadowNav,
-
-    '--lab-search-radius': theme.searchRadius,
-    '--lab-search-bg': theme.searchBg,
-    '--lab-search-border': theme.searchBorder,
-    '--lab-search-border-bottom': theme.searchBorderBottom,
-    '--lab-search-height': theme.searchHeight,
-    '--lab-search-padding-x': theme.searchPaddingX,
-    '--lab-search-icon-box-size': theme.searchIconBoxSize,
-    '--lab-search-icon-bg': theme.searchIconBg,
-    '--lab-search-icon-border': theme.searchIconBorder,
-    '--lab-search-icon-color': theme.searchIconColor,
-    '--lab-search-action-bg': theme.searchActionBg,
-    '--lab-search-action-color': theme.searchActionColor,
-    '--lab-search-action-border': theme.searchActionBorder,
-    '--lab-search-action-padding': theme.searchActionPadding,
-
-    '--lab-entry-radius': theme.entryRadius,
-    '--lab-entry-bg': theme.entryBg,
-    '--lab-entry-border': theme.entryBorder,
-    '--lab-entry-border-bottom': theme.entryBorderBottom,
-    '--lab-entry-grid-bg': theme.entryGridBg,
-    '--lab-entry-grid-border': theme.entryGridBorder,
-    '--lab-entry-grid-padding': theme.entryGridPadding,
-    '--lab-entry-grid-radius': theme.entryGridRadius,
-    '--lab-entry-gap': theme.entryGap,
-    '--lab-entry-padding': theme.entryPadding,
-    '--lab-entry-align': theme.entryAlign,
-    '--lab-entry-text-align': theme.entryTextAlign,
-    '--lab-entry-icon-bg': theme.entryIconBg,
-    '--lab-entry-icon-border': theme.entryIconBorder,
-    '--lab-entry-icon-color': theme.entryIconColor,
-    '--lab-entry-icon-size': theme.entryIconSize,
-    '--lab-entry-active-bg': theme.entryActiveBg,
-
-    '--lab-tag-bg': theme.tagBg,
-    '--lab-tag-border': theme.tagBorder,
-    '--lab-tag-color': theme.tagColor,
-    '--lab-tag-padding': theme.tagPadding,
-    '--lab-story-toggle-color': theme.storyToggleColor,
-    '--lab-nav-active-bg': theme.navActiveBg,
-    '--lab-nav-active-color': theme.navActiveColor,
-    '--lab-nav-active-border': theme.navActiveBorder,
-    '--lab-nav-active-indicator': theme.navActiveIndicatorColor,
-
-    '--lab-page-padding-x': theme.pagePaddingX,
-    '--lab-section-gap': theme.sectionGap,
-    '--lab-focus-row-padding': theme.focusRowPadding,
-    '--lab-scroll-padding-bottom': theme.scrollPaddingBottom,
-  } as React.CSSProperties
+    'data-lab-variant': theme.id,
+    'data-hero': hero,
+    'data-search': search,
+    'data-entries': entries,
+    'data-focus': focus,
+    'data-inspiration': inspiration,
+    'data-nav': nav,
+    'data-heading': heading,
+  }
 }
