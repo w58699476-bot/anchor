@@ -149,7 +149,7 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
           {/* AI 搜索框 */}
           <button type="button" className="lab-search" aria-label={MOCK_SEARCH.placeholder}>
             <span className="lab-search-icon">
-              <Sparkles size={16} strokeWidth={1.9} />
+              <Sparkles size={theme.searchIconGlyphSize} strokeWidth={theme.iconStrokeWidth} />
             </span>
             <span className="lab-search-placeholder">{MOCK_SEARCH.placeholder}</span>
             <span className="lab-search-action">{MOCK_SEARCH.action}</span>
@@ -161,16 +161,18 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
               const Icon = entry.icon
               return (
                 <button key={entry.id} type="button" className="lab-entry">
-                  <span className="lab-entry-icon">
-                    <Icon size={17} strokeWidth={1.85} />
+                  <span className="lab-entry-icon-wrap">
+                    <span className="lab-entry-icon">
+                      <Icon size={theme.entryIconGlyphSize} strokeWidth={theme.iconStrokeWidth} />
+                    </span>
+                    {entry.badge !== undefined && (
+                      <span className="lab-entry-badge">{entry.badge}</span>
+                    )}
                   </span>
                   <span className="lab-entry-text">
                     <span className="lab-entry-title">{entry.label}</span>
                     <span className="lab-entry-meta">{entry.meta}</span>
                   </span>
-                  {entry.badge !== undefined && (
-                    <span className="lab-entry-badge">{entry.badge}</span>
-                  )}
                 </button>
               )
             })}
@@ -185,7 +187,7 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
               </span>
             </div>
 
-            <div className="lab-card">
+            <div className="lab-card lab-card--focus">
               <div className="lab-focus-list">
                 {MOCK_FOCUS_ITEMS.map((item) => {
                   const done = !!doneIds[item.id]
@@ -260,7 +262,7 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
                 onClick={() => setActiveNavId(item.id)}
               >
                 <span className="lab-nav-pill">
-                  <Icon size={17} strokeWidth={1.8} />
+                  <Icon size={theme.navIconGlyphSize} strokeWidth={theme.iconStrokeWidth} />
                 </span>
                 <span className="lab-nav-label">{item.label}</span>
               </button>

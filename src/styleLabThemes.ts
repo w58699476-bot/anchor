@@ -19,6 +19,7 @@ export interface StyleLabTheme {
   cardBg: string
   cardBgAlt: string
   cardPadding: string
+  focusCardPadding: string
   focusRowBg: string
   focusListGap: string
 
@@ -31,11 +32,13 @@ export interface StyleLabTheme {
   quoteBorderLeft: string
   navBorderTop: string
   navItemDivider: string
+  checkboxBorder: string
 
-  // 主色
+  // 主色与降饱和品牌色
   primary: string
   primarySoft: string
   primaryInk: string
+  brandColor: string
 
   // 文字色与层级
   textPrimary: string
@@ -46,7 +49,20 @@ export interface StyleLabTheme {
   heroTitleTracking: string
   sectionTitleSize: string
   sectionTitleWeight: string
+  entryTitleSize: string
+  entryTitleWeight: string
+  focusTitleSize: string
+  focusTitleWeight: string
+  metaTextSize: string
+  tagTextSize: string
+  placeholderSize: string
   quoteTextSize: string
+
+  // 图标规格
+  entryIconGlyphSize: number
+  searchIconGlyphSize: number
+  navIconGlyphSize: number
+  iconStrokeWidth: number
 
   // 圆角
   radiusCard: string
@@ -68,6 +84,10 @@ export interface StyleLabTheme {
   searchBorderBottom: string
   searchHeight: string
   searchPaddingX: string
+  searchIconBoxSize: string
+  searchIconBg: string
+  searchIconBorder: string
+  searchIconColor: string
   searchActionBg: string
   searchActionColor: string
   searchActionBorder: string
@@ -79,6 +99,7 @@ export interface StyleLabTheme {
   entryBorder: string
   entryBorderBottom: string
   entryGridBg: string
+  entryGridBorder: string
   entryGridPadding: string
   entryGridRadius: string
   entryGap: string
@@ -91,11 +112,12 @@ export interface StyleLabTheme {
   entryIconSize: string
   entryActiveBg: string
 
-  // 标签与底部导航形态
+  // 标签、故事按钮与底部导航形态
   tagBg: string
   tagBorder: string
   tagColor: string
   tagPadding: string
+  storyToggleColor: string
   navActiveBg: string
   navActiveColor: string
   navActiveBorder: string
@@ -105,6 +127,7 @@ export interface StyleLabTheme {
   pagePaddingX: string
   sectionGap: string
   focusRowPadding: string
+  scrollPaddingBottom: string
 }
 
 export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
@@ -121,6 +144,7 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     cardBg: '#ECF2FA',
     cardBgAlt: '#E6EEF9',
     cardPadding: '16px 18px',
+    focusCardPadding: '16px 18px',
     focusRowBg: 'rgba(255, 255, 255, 0.72)',
     focusListGap: '8px',
 
@@ -132,10 +156,12 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     quoteBorderLeft: 'none',
     navBorderTop: '1px solid #E6EEF8',
     navItemDivider: 'none',
+    checkboxBorder: '#B7CEF2',
 
     primary: '#0B57D0',
     primarySoft: '#D3E3FD',
     primaryInk: '#FFFFFF',
+    brandColor: '#0B57D0',
 
     textPrimary: '#162033',
     textSecondary: '#46566E',
@@ -145,7 +171,19 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     heroTitleTracking: '-0.02em',
     sectionTitleSize: '15px',
     sectionTitleWeight: '600',
+    entryTitleSize: '13.5px',
+    entryTitleWeight: '600',
+    focusTitleSize: '14px',
+    focusTitleWeight: '500',
+    metaTextSize: '12px',
+    tagTextSize: '11px',
+    placeholderSize: '14px',
     quoteTextSize: '14.5px',
+
+    entryIconGlyphSize: 17,
+    searchIconGlyphSize: 16,
+    navIconGlyphSize: 17,
+    iconStrokeWidth: 1.85,
 
     radiusCard: '24px',
     radiusButton: '9999px',
@@ -164,6 +202,10 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     searchBorderBottom: '1px solid #D4E2F7',
     searchHeight: '54px',
     searchPaddingX: '16px',
+    searchIconBoxSize: '28px',
+    searchIconBg: '#D3E3FD',
+    searchIconBorder: 'none',
+    searchIconColor: '#0B57D0',
     searchActionBg: '#EBF2FE',
     searchActionColor: '#0B57D0',
     searchActionBorder: '1px solid transparent',
@@ -174,6 +216,7 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     entryBorder: '1px solid #D9E5F7',
     entryBorderBottom: '1px solid #D9E5F7',
     entryGridBg: 'transparent',
+    entryGridBorder: 'none',
     entryGridPadding: '0px',
     entryGridRadius: '20px',
     entryGap: '10px',
@@ -190,6 +233,7 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     tagBorder: '1px solid transparent',
     tagColor: '#0B57D0',
     tagPadding: '3px 10px',
+    storyToggleColor: '#0B57D0',
     navActiveBg: '#D3E3FD',
     navActiveColor: '#0B57D0',
     navActiveBorder: '1px solid transparent',
@@ -198,46 +242,62 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     pagePaddingX: '16px',
     sectionGap: '16px',
     focusRowPadding: '11px 12px',
+    scrollPaddingBottom: '22px',
   },
 
   box: {
     id: 'box',
     code: 'B',
     label: 'B 方框',
-    summary: '全零圆角 · 细边框 · 强对齐网格秩序',
+    summary: '暖米纸张底 · 零圆角网格 · 克制墨蓝与细线分隔',
 
-    bgPage: '#F4F5F7',
-    bgSubtle: '#ECEEF2',
-    bgNav: '#FFFFFF',
+    bgPage: '#F3F1EC',
+    bgSubtle: '#F0ECE4',
+    bgNav: '#FCFBF8',
 
-    cardBg: '#FFFFFF',
-    cardBgAlt: '#FFFFFF',
-    cardPadding: '14px',
-    focusRowBg: '#FFFFFF',
+    cardBg: '#FCFBF8',
+    cardBgAlt: '#FCFBF8',
+    cardPadding: '18px',
+    focusCardPadding: '0px 16px',
+    focusRowBg: '#FCFBF8',
     focusListGap: '0px',
 
-    borderColor: '#C5CCD6',
-    borderStrong: '#1D222B',
-    cardBorder: '1px solid #1D222B',
-    dividerColor: '#C5CCD6',
-    focusRowDivider: '1px solid #E2E6EC',
+    borderColor: '#D8D2C7',
+    borderStrong: '#262A31',
+    cardBorder: '1px solid #262A31',
+    dividerColor: '#D8D2C7',
+    focusRowDivider: '1px solid #D8D2C7',
     quoteBorderLeft: 'none',
-    navBorderTop: '1px solid #1D222B',
-    navItemDivider: '1px solid #E2E6EC',
+    navBorderTop: '1px solid #262A31',
+    navItemDivider: '1px solid #D8D2C7',
+    checkboxBorder: '#A8A296',
 
-    primary: '#1554D1',
-    primarySoft: '#EBF1FD',
-    primaryInk: '#FFFFFF',
+    primary: '#234E7A',
+    primarySoft: 'rgba(35, 78, 122, 0.08)',
+    primaryInk: '#FCFBF8',
+    brandColor: '#6F737A',
 
-    textPrimary: '#111418',
-    textSecondary: '#3C4452',
-    textMuted: '#687182',
-    heroTitleSize: '24px',
-    heroTitleWeight: '700',
-    heroTitleTracking: '-0.01em',
-    sectionTitleSize: '14px',
-    sectionTitleWeight: '700',
-    quoteTextSize: '14px',
+    textPrimary: '#191C20',
+    textSecondary: '#6F737A',
+    textMuted: '#6F737A',
+    heroTitleSize: '30px',
+    heroTitleWeight: '650',
+    heroTitleTracking: '-0.025em',
+    sectionTitleSize: '20px',
+    sectionTitleWeight: '650',
+    entryTitleSize: '17px',
+    entryTitleWeight: '600',
+    focusTitleSize: '16px',
+    focusTitleWeight: '560',
+    metaTextSize: '13px',
+    tagTextSize: '13px',
+    placeholderSize: '15px',
+    quoteTextSize: '15.5px',
+
+    entryIconGlyphSize: 22,
+    searchIconGlyphSize: 22,
+    navIconGlyphSize: 22,
+    iconStrokeWidth: 1.7,
 
     radiusCard: '0px',
     radiusButton: '0px',
@@ -246,90 +306,112 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     radiusCheckbox: '0px',
     radiusNavPill: '0px',
 
-    shadowCard: 'none',
-    shadowSearch: 'none',
+    shadowCard: '0 1px 0 rgba(25, 28, 32, 0.04)',
+    shadowSearch: '0 1px 0 rgba(25, 28, 32, 0.04)',
     shadowNav: 'none',
 
     searchRadius: '0px',
-    searchBg: '#FFFFFF',
-    searchBorder: '1px solid #1D222B',
-    searchBorderBottom: '1px solid #1D222B',
-    searchHeight: '48px',
+    searchBg: '#FCFBF8',
+    searchBorder: '1px solid #262A31',
+    searchBorderBottom: '1px solid #262A31',
+    searchHeight: '52px',
     searchPaddingX: '12px',
-    searchActionBg: '#1554D1',
-    searchActionColor: '#FFFFFF',
-    searchActionBorder: '1px solid #1554D1',
-    searchActionPadding: '5px 10px',
+    searchIconBoxSize: '34px',
+    searchIconBg: '#F0ECE4',
+    searchIconBorder: '1px solid #D8D2C7',
+    searchIconColor: '#2B3138',
+    searchActionBg: '#234E7A',
+    searchActionColor: '#FCFBF8',
+    searchActionBorder: '1px solid #234E7A',
+    searchActionPadding: '6px 12px',
 
     entryRadius: '0px',
-    entryBg: '#FFFFFF',
+    entryBg: '#FCFBF8',
     entryBorder: 'none',
     entryBorderBottom: 'none',
-    entryGridBg: '#1D222B',
-    entryGridPadding: '1px',
+    entryGridBg: '#D8D2C7',
+    entryGridBorder: '1px solid #262A31',
+    entryGridPadding: '0px',
     entryGridRadius: '0px',
     entryGap: '1px',
-    entryPadding: '12px 10px',
+    entryPadding: '14px 12px',
     entryAlign: 'flex-start',
     entryTextAlign: 'left',
-    entryIconBg: '#F4F6F9',
-    entryIconBorder: '1px solid #C5CCD6',
-    entryIconColor: '#111418',
-    entryIconSize: '30px',
-    entryActiveBg: '#EBF1FD',
+    entryIconBg: '#F0ECE4',
+    entryIconBorder: '1px solid #D8D2C7',
+    entryIconColor: '#2B3138',
+    entryIconSize: '40px',
+    entryActiveBg: '#F0ECE4',
 
-    tagBg: '#F4F6F9',
-    tagBorder: '1px solid #C5CCD6',
-    tagColor: '#3C4452',
+    tagBg: 'transparent',
+    tagBorder: '1px solid #CFC8BA',
+    tagColor: '#6F737A',
     tagPadding: '2px 8px',
-    navActiveBg: '#EBF1FD',
-    navActiveColor: '#1554D1',
-    navActiveBorder: '1px solid #1554D1',
+    storyToggleColor: '#6F737A',
+    navActiveBg: 'rgba(35, 78, 122, 0.08)',
+    navActiveColor: '#234E7A',
+    navActiveBorder: '1px solid #234E7A',
     navActiveIndicatorColor: 'transparent',
 
-    pagePaddingX: '14px',
-    sectionGap: '14px',
-    focusRowPadding: '11px 0px',
+    pagePaddingX: '20px',
+    sectionGap: '24px',
+    focusRowPadding: '16px 0px',
+    scrollPaddingBottom: 'calc(64px + 28px + env(safe-area-inset-bottom, 0px))',
   },
 
   open: {
     id: 'open',
     code: 'C',
     label: 'C 开放',
-    summary: '无框留白 · 大标题与字号层级 · 细线分隔',
+    summary: '柔白纸底 · 无框留白 · 字阶秩序与细线分区',
 
-    bgPage: '#FFFFFF',
+    bgPage: '#FAF8F3',
     bgSubtle: 'transparent',
-    bgNav: '#FFFFFF',
+    bgNav: '#FAF8F3',
 
     cardBg: 'transparent',
     cardBgAlt: 'transparent',
     cardPadding: '0px',
+    focusCardPadding: '0px',
     focusRowBg: 'transparent',
     focusListGap: '0px',
 
-    borderColor: '#EAECEF',
-    borderStrong: '#D5DCE6',
+    borderColor: '#E4DED2',
+    borderStrong: '#CFC8BA',
     cardBorder: 'none',
-    dividerColor: '#EAECEF',
-    focusRowDivider: '1px solid #EFF1F4',
-    quoteBorderLeft: '2px solid #D5DCE6',
-    navBorderTop: '1px solid #EFF1F4',
+    dividerColor: '#E4DED2',
+    focusRowDivider: '1px solid #E4DED2',
+    quoteBorderLeft: '2px solid #CFC8BA',
+    navBorderTop: '1px solid #E4DED2',
     navItemDivider: 'none',
+    checkboxBorder: '#BFB8AC',
 
-    primary: '#1A56DB',
+    primary: '#2C5A86',
     primarySoft: 'transparent',
-    primaryInk: '#FFFFFF',
+    primaryInk: '#FAF8F3',
+    brandColor: '#7B7F86',
 
-    textPrimary: '#111418',
-    textSecondary: '#4B5563',
-    textMuted: '#8A93A2',
+    textPrimary: '#17191D',
+    textSecondary: '#7B7F86',
+    textMuted: '#7B7F86',
     heroTitleSize: '30px',
-    heroTitleWeight: '700',
-    heroTitleTracking: '-0.03em',
-    sectionTitleSize: '18px',
-    sectionTitleWeight: '600',
+    heroTitleWeight: '650',
+    heroTitleTracking: '-0.025em',
+    sectionTitleSize: '20px',
+    sectionTitleWeight: '650',
+    entryTitleSize: '17px',
+    entryTitleWeight: '600',
+    focusTitleSize: '16px',
+    focusTitleWeight: '560',
+    metaTextSize: '13px',
+    tagTextSize: '13px',
+    placeholderSize: '15px',
     quoteTextSize: '16px',
+
+    entryIconGlyphSize: 22,
+    searchIconGlyphSize: 22,
+    navIconGlyphSize: 22,
+    iconStrokeWidth: 1.7,
 
     radiusCard: '0px',
     radiusButton: '6px',
@@ -345,43 +427,50 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
     searchRadius: '0px',
     searchBg: 'transparent',
     searchBorder: 'none',
-    searchBorderBottom: '1px solid #D8DDE6',
-    searchHeight: '42px',
+    searchBorderBottom: '1px solid #CFC8BA',
+    searchHeight: '48px',
     searchPaddingX: '0px',
+    searchIconBoxSize: '24px',
+    searchIconBg: 'transparent',
+    searchIconBorder: 'none',
+    searchIconColor: '#2C5A86',
     searchActionBg: 'transparent',
-    searchActionColor: '#1A56DB',
+    searchActionColor: '#2C5A86',
     searchActionBorder: 'none',
     searchActionPadding: '4px 0px',
 
     entryRadius: '0px',
     entryBg: 'transparent',
     entryBorder: 'none',
-    entryBorderBottom: '1px solid #EAECEF',
+    entryBorderBottom: '1px solid #E4DED2',
     entryGridBg: 'transparent',
+    entryGridBorder: 'none',
     entryGridPadding: '0px',
     entryGridRadius: '0px',
     entryGap: '16px',
-    entryPadding: '10px 0px 12px',
+    entryPadding: '12px 0px 14px',
     entryAlign: 'flex-start',
     entryTextAlign: 'left',
     entryIconBg: 'transparent',
     entryIconBorder: 'none',
-    entryIconColor: '#1A56DB',
-    entryIconSize: '20px',
+    entryIconColor: '#2B3138',
+    entryIconSize: '24px',
     entryActiveBg: 'transparent',
 
     tagBg: 'transparent',
     tagBorder: 'none',
-    tagColor: '#8A93A2',
+    tagColor: '#7B7F86',
     tagPadding: '0px',
+    storyToggleColor: '#7B7F86',
     navActiveBg: 'transparent',
-    navActiveColor: '#111418',
+    navActiveColor: '#17191D',
     navActiveBorder: 'none',
-    navActiveIndicatorColor: '#111418',
+    navActiveIndicatorColor: '#17191D',
 
     pagePaddingX: '20px',
-    sectionGap: '30px',
-    focusRowPadding: '12px 0px',
+    sectionGap: '28px',
+    focusRowPadding: '16px 0px',
+    scrollPaddingBottom: 'calc(64px + 28px + env(safe-area-inset-bottom, 0px))',
   },
 }
 
@@ -394,6 +483,7 @@ export function styleLabThemeToCssVars(theme: StyleLabTheme): React.CSSPropertie
     '--lab-card-bg': theme.cardBg,
     '--lab-card-bg-alt': theme.cardBgAlt,
     '--lab-card-padding': theme.cardPadding,
+    '--lab-focus-card-padding': theme.focusCardPadding,
     '--lab-focus-row-bg': theme.focusRowBg,
     '--lab-focus-list-gap': theme.focusListGap,
 
@@ -405,10 +495,12 @@ export function styleLabThemeToCssVars(theme: StyleLabTheme): React.CSSPropertie
     '--lab-quote-border-left': theme.quoteBorderLeft,
     '--lab-nav-border-top': theme.navBorderTop,
     '--lab-nav-item-divider': theme.navItemDivider,
+    '--lab-checkbox-border': theme.checkboxBorder,
 
     '--lab-primary': theme.primary,
     '--lab-primary-soft': theme.primarySoft,
     '--lab-primary-ink': theme.primaryInk,
+    '--lab-brand-color': theme.brandColor,
 
     '--lab-text-primary': theme.textPrimary,
     '--lab-text-secondary': theme.textSecondary,
@@ -418,6 +510,13 @@ export function styleLabThemeToCssVars(theme: StyleLabTheme): React.CSSPropertie
     '--lab-hero-title-tracking': theme.heroTitleTracking,
     '--lab-section-title-size': theme.sectionTitleSize,
     '--lab-section-title-weight': theme.sectionTitleWeight,
+    '--lab-entry-title-size': theme.entryTitleSize,
+    '--lab-entry-title-weight': theme.entryTitleWeight,
+    '--lab-focus-title-size': theme.focusTitleSize,
+    '--lab-focus-title-weight': theme.focusTitleWeight,
+    '--lab-meta-text-size': theme.metaTextSize,
+    '--lab-tag-text-size': theme.tagTextSize,
+    '--lab-placeholder-size': theme.placeholderSize,
     '--lab-quote-text-size': theme.quoteTextSize,
 
     '--lab-radius-card': theme.radiusCard,
@@ -437,6 +536,10 @@ export function styleLabThemeToCssVars(theme: StyleLabTheme): React.CSSPropertie
     '--lab-search-border-bottom': theme.searchBorderBottom,
     '--lab-search-height': theme.searchHeight,
     '--lab-search-padding-x': theme.searchPaddingX,
+    '--lab-search-icon-box-size': theme.searchIconBoxSize,
+    '--lab-search-icon-bg': theme.searchIconBg,
+    '--lab-search-icon-border': theme.searchIconBorder,
+    '--lab-search-icon-color': theme.searchIconColor,
     '--lab-search-action-bg': theme.searchActionBg,
     '--lab-search-action-color': theme.searchActionColor,
     '--lab-search-action-border': theme.searchActionBorder,
@@ -447,6 +550,7 @@ export function styleLabThemeToCssVars(theme: StyleLabTheme): React.CSSPropertie
     '--lab-entry-border': theme.entryBorder,
     '--lab-entry-border-bottom': theme.entryBorderBottom,
     '--lab-entry-grid-bg': theme.entryGridBg,
+    '--lab-entry-grid-border': theme.entryGridBorder,
     '--lab-entry-grid-padding': theme.entryGridPadding,
     '--lab-entry-grid-radius': theme.entryGridRadius,
     '--lab-entry-gap': theme.entryGap,
@@ -463,6 +567,7 @@ export function styleLabThemeToCssVars(theme: StyleLabTheme): React.CSSPropertie
     '--lab-tag-border': theme.tagBorder,
     '--lab-tag-color': theme.tagColor,
     '--lab-tag-padding': theme.tagPadding,
+    '--lab-story-toggle-color': theme.storyToggleColor,
     '--lab-nav-active-bg': theme.navActiveBg,
     '--lab-nav-active-color': theme.navActiveColor,
     '--lab-nav-active-border': theme.navActiveBorder,
@@ -471,5 +576,6 @@ export function styleLabThemeToCssVars(theme: StyleLabTheme): React.CSSPropertie
     '--lab-page-padding-x': theme.pagePaddingX,
     '--lab-section-gap': theme.sectionGap,
     '--lab-focus-row-padding': theme.focusRowPadding,
+    '--lab-scroll-padding-bottom': theme.scrollPaddingBottom,
   } as React.CSSProperties
 }
