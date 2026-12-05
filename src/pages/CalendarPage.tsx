@@ -1,25 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Check, CheckCircle, ChevronDown, ChevronLeft, ChevronRight, Menu, Plus, Search, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { ScheduledHabit, Task } from '../types'
 import { useApp } from '../store'
-import { TaskEditor, TaskDraft, dayStr, isDueOn, effectiveTime, WEEKDAYS } from './shared'
+import { PageShell, TaskEditor, TaskDraft, dayStr, isDueOn, effectiveTime, WEEKDAYS } from './shared'
 import { vibrate } from '../nativeMonitor'
-import { taskColorById, TASK_COLORS } from '../data'
+import { taskColorById } from '../data'
 import { TaskColorPicker } from '../components/TaskColorPicker'
 import { useBatchSelect } from '../components/BatchBar'
 import { TaskBatchBar } from '../components/TaskBatchBar'
 import { TaskReminderEditor } from '../components/TaskReminderEditor'
-import { TimeWheelPicker, splitTime } from '../components/TimeWheelPicker'
 
-type CalView = 'schedule' | 'day' | 'three' | 'week' | 'month'
-
-const VIEWS: { id: CalView; label: string }[] = [
-  { id: 'schedule', label: '日程' },
-  { id: 'day', label: '日' },
-  { id: 'three', label: '3 天' },
-  { id: 'week', label: '周' },
-  { id: 'month', label: '月' },
-]
+type CalView = 'month' | 'week' | 'year'
 
 interface CalItem {
   kind: 'task' | 'habit'
@@ -27,7 +18,7 @@ interface CalItem {
   title: string
   time?: string
   done: boolean
-  naturalDate: string
+  naturalDate: string // 排期覆盖表的 key（自然排期日）
 }
 
 function addDays(d: Date, n: number): Date {
@@ -36,9 +27,10 @@ function addDays(d: Date, n: number): Date {
 
 function monthDays(anchor: Date): Date[] {
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
-  const start = addDays(first, -first.getDay())
+  const startWeekday = first.getDay()
+  const start = addDays(first, -startWeekday)
   const daysInMonth = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0).getDate()
-  const total = Math.ceil((first.getDay() + daysInMonth) / 7) * 7
+  const total = Math.ceil((startWeekday + daysInMonth) / 7) * 7
   return Array.from({ length: total }, (_, i) => addDays(start, i))
 }
 
@@ -47,21 +39,20 @@ function weekDays(anchor: Date): Date[] {
   return Array.from({ length: 7 }, (_, i) => addDays(start, i))
 }
 
-function threeDays(anchor: Date): Date[] {
-  return Array.from({ length: 3 }, (_, i) => addDays(anchor, i))
+function yearDays(year: number): Date[] {
+  const days: Date[] = []
+  const start = new Date(year, 0, 1)
+  for (let i = 0; i < 365; i++) {
+    const d = addDays(start, i)
+    if (d.getFullYear() !== year) break
+    days.push(d)
+  }
+  return days
 }
-
-function dayRange(d: Date): Date[] {
-  return [d]
-}
-
-const pad = (n: number) => String(n).padStart(2, '0')
 
 export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNavigate: (t: string) => void }) {
-  const { tasks, habits, scheduledHabits, dayOverrides, completeTask, undoTask, updateTask, removeTask, completeScheduledHabit, undoScheduledHabit, removeScheduledHabit, addDayOverride, clearDayOverride } = useApp()
-  const [view, setView] = useState<CalView>('day')
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [editorOpen, setEditorOpen] = useState(false)
+  const { tasks, habits, scheduledHabits, dayOverrides, checkinDates, completeTask, undoTask, updateTask, removeTask, completeScheduledHabit, undoScheduledHabit, removeScheduledHabit, addDayOverride, clearDayOverride } = useApp()
+  const [view, setView] = useState<CalView>('week')
   const [cursor, setCursor] = useState(() => new Date())
   const [selected, setSelected] = useState(() => new Date())
   const [adjust, setAdjust] = useState<null | { kind: 'task' | 'habit'; refId: string; naturalDate: string; title: string; isSingle: boolean }>(null)
@@ -72,8 +63,9 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   const [colorTarget, setColorTarget] = useState<string[] | null>(null)
   const [remindTarget, setRemindTarget] = useState<string[] | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
   const longPressTimer = useRef<number | null>(null)
+  const swipeStartX = useRef<number | null>(null)
+  const swiped = useRef(false)
 
   const habitById = (id: string) => habits.find((h) => h.id === id)
 
@@ -90,10 +82,12 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
     const d = dayStr(date)
     const out: CalItem[] = []
     const push = (it: CalItem) => out.push(it)
+
     for (const t of tasks) {
       if (!isDueOn(t, date)) continue
       const ov = dayOverrides.find((o) => o.kind === 'task' && o.refId === t.id && o.date === d)
-      if (ov?.action === 'skip' || ov?.action === 'move') continue
+      if (ov?.action === 'skip') continue
+      if (ov?.action === 'move') continue
       push({ kind: 'task', id: t.id, title: t.title, time: effectiveTime(t, date), done: taskDone(t, d), naturalDate: d })
     }
     for (const t of tasks) {
@@ -105,7 +99,8 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
       if (!h) continue
       if (!habitDueOnWeekday(sch, date.getDay())) continue
       const ov = dayOverrides.find((o) => o.kind === 'habit' && o.refId === sch.id && o.date === d)
-      if (ov?.action === 'skip' || ov?.action === 'move') continue
+      if (ov?.action === 'skip') continue
+      if (ov?.action === 'move') continue
       push({ kind: 'habit', id: sch.id, title: h.name, time: sch.timeTag, done: sch.completedDate === d, naturalDate: d })
     }
     for (const sch of scheduledHabits) {
@@ -117,15 +112,36 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
     return out.sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0))
   }
 
+  const itemsByDate = useMemo(() => {
+    const map = new Map<string, CalItem[]>()
+    const all = view === 'year' ? yearDays(cursor.getFullYear()) : view === 'month' ? monthDays(cursor) : weekDays(cursor)
+    for (const d of all) map.set(dayStr(d), itemsForDate(d))
+    return map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, cursor, tasks, habits, scheduledHabits, dayOverrides])
+
   const todayStr = dayStr(new Date())
-  const itemsOf = (d: Date) => itemsForDate(d)
+
+  const itemsOf = (d: Date) => itemsByDate.get(dayStr(d)) ?? []
   const isDailyItem = (it: CalItem): boolean => it.kind === 'habit' || tasks.find((x) => x.id === it.id)?.type === 'periodic'
+
+  const shift = (dir: number) => {
+    if (view === 'month') setCursor((c) => new Date(c.getFullYear(), c.getMonth() + dir, 1))
+    else if (view === 'week') setCursor((c) => addDays(c, dir * 7))
+    else setCursor((c) => new Date(c.getFullYear() + dir, 0, 1))
+  }
 
   const goToday = () => {
     const t = new Date()
     setSelected(t)
     setCursor(t)
   }
+
+  const headerLabel = (() => {
+    if (view === 'month') return `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月`
+    if (view === 'week') return `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月`
+    return `${cursor.getFullYear()} 年`
+  })()
 
   const openAdjust = (it: CalItem) => {
     const t = tasks.find((x) => x.id === it.id)
@@ -143,6 +159,7 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
       openAdjust(it)
     }, 500)
   }
+
   const cancelLongPress = () => {
     if (longPressTimer.current != null) { clearTimeout(longPressTimer.current); longPressTimer.current = null }
   }
@@ -158,368 +175,369 @@ export function CalendarPage({ onBack, onNavigate }: { onBack: () => void; onNav
   const hasOverride = (kind: 'task' | 'habit', refId: string, date: string) =>
     dayOverrides.some((o) => o.kind === kind && o.refId === refId && o.date === date)
 
+  // 周条左右滑动
+  const onStripPointerDown = (e: React.PointerEvent) => {
+    swipeStartX.current = e.clientX
+    swiped.current = false
+  }
+  const onStripPointerMove = (e: React.PointerEvent) => {
+    if (swipeStartX.current != null && Math.abs(e.clientX - swipeStartX.current) > 12) swiped.current = true
+  }
+  const onStripPointerUp = (e: React.PointerEvent) => {
+    if (swipeStartX.current == null) return
+    const dx = e.clientX - swipeStartX.current
+    swipeStartX.current = null
+    if (Math.abs(dx) > 40) shift(dx > 0 ? -1 : 1)
+  }
+
+  const renderDots = (items: CalItem[]) => (items.length > 0 ? (
+    <div className="flex gap-1" style={{ flexWrap: 'wrap', justifyContent: 'center', minHeight: 6 }}>
+      {items.slice(0, 3).map((it, i) => (
+        <span key={i} style={{ width: 4, height: 4, borderRadius: '50%', background: it.kind === 'task' ? '#0B57D0' : '#137333', opacity: it.done ? 0.35 : 1 }} />
+      ))}
+      {items.length > 3 && <span className="t-small" style={{ color: 'var(--text3)', fontSize: 9, lineHeight: 1 }}>+{items.length - 3}</span>}
+    </div>
+  ) : null)
+
   const renderItem = (it: CalItem, idx: number, isToday: boolean) => {
+    const selectable = batch.active && it.kind === 'task'
     return (
-      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '10px 12px', opacity: it.done ? 0.55 : 1 }} onPointerDown={(e) => startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
+      <div key={`${it.kind}-${it.id}-${idx}`} className="task-card" style={{ padding: '12px 14px', opacity: it.done ? 0.55 : 1, outline: selectable ? (batch.selected.has(it.id) ? '2px solid var(--primary)' : '1px solid var(--border)') : undefined }} onClick={() => selectable && batch.toggle(it.id)} onPointerDown={(e) => !batch.active && startLongPress(it, e)} onPointerUp={cancelLongPress} onPointerLeave={cancelLongPress}>
+        {selectable && (
+          <span style={{ width: 20, height: 20, borderRadius: '50%', border: '2px solid', borderColor: batch.selected.has(it.id) ? 'var(--primary)' : 'var(--border)', background: batch.selected.has(it.id) ? 'var(--primary)' : 'transparent', color: batch.selected.has(it.id) ? 'var(--primary-ink)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            {batch.selected.has(it.id) && <Check size={12} strokeWidth={2.5} />}
+          </span>
+        )}
         <span style={{ width: 8, height: 8, borderRadius: '50%', background: it.done ? 'var(--border)' : (it.kind === 'task' ? (taskColorById(tasks.find((x) => x.id === it.id)?.color)?.bar ?? '#0B57D0') : '#137333'), flexShrink: 0 }} />
-        <div className="min-w-0 flex-1" onClick={() => { if (!isToday) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
-          <span className="t-body" style={{ color: it.done ? 'var(--text3)' : 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.title}</span>
+        <div className="min-w-0 flex-1" onClick={() => { if (!isToday && !batch.active) openAdjust(it) }} style={{ cursor: isToday ? 'default' : 'pointer' }}>
+          <span className="t-body" style={{ color: it.done ? 'var(--text3)' : 'var(--text)', textDecoration: it.done ? 'line-through' : 'none', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {it.title}
+          </span>
           {it.time && <span className="t-small tabular" style={{ color: 'var(--text3)' }}>{it.time}</span>}
         </div>
-        {isToday ? (
+        {!batch.active && (isToday ? (
           it.done ? (
-            <span onClick={(e) => { e.stopPropagation(); it.kind === 'task' ? undoTask(it.id) : undoScheduledHabit(it.id) }} style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--primary)', color: 'var(--primary-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer' }}>
+            <span
+              onClick={(e) => { e.stopPropagation(); if (it.kind === 'task') undoTask(it.id); else undoScheduledHabit(it.id) }}
+              style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--primary)', color: 'var(--primary-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, cursor: 'pointer' }}
+            >
               <Check size={14} strokeWidth={2.5} />
             </span>
           ) : (
-            <button className="chip" style={{ padding: '4px 8px', background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect()
-              const from = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
-              it.kind === 'task' ? completeTask(it.id, from) : completeScheduledHabit(it.id, 'normal', from)
-            }}>打卡</button>
+            <button
+              className="chip"
+              style={{ padding: '4px 8px', background: 'var(--primary)', color: 'var(--primary-ink)' }}
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                const from = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+                if (it.kind === 'task') completeTask(it.id, from)
+                else completeScheduledHabit(it.id, 'normal', from)
+              }}
+            >
+              打卡
+            </button>
           )
         ) : (
           <button className="chip" style={{ padding: '4px 8px' }} onClick={() => openAdjust(it)}>调整</button>
-        )}
+        ))}
       </div>
     )
   }
 
-  const selItems = itemsOf(selected)
+  // 选中那天的完整列表（周/月共用）
+  const selItems = itemsForDate(selected)
   const selIsToday = dayStr(selected) === todayStr
-
-  const renderDayList = (date: Date) => {
-    const list = itemsOf(date)
-    const isToday = dayStr(date) === todayStr
-    return (
-      <div className="flex flex-col gap-2">
-        {list.filter(isDailyItem).filter((x) => !x.done).length > 0 && (
-          <>
-            <span className="t-label" style={{ color: 'var(--text2)' }}>每天的</span>
-            {list.filter(isDailyItem).filter((x) => !x.done).map((it, i) => renderItem(it, i, isToday))}
-          </>
-        )}
-        {list.filter((x) => !isDailyItem(x)).filter((x) => !x.done).length > 0 && (
-          <>
-            <span className="t-label" style={{ color: 'var(--text2)' }}>一次性的</span>
-            {list.filter((x) => !isDailyItem(x)).filter((x) => !x.done).map((it, i) => renderItem(it, i, isToday))}
-          </>
-        )}
-        {list.some((x) => x.done) && (
-          <>
-            <div className="flex items-center gap-2" style={{ marginTop: 4 }}>
-              <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-              <span className="t-label" style={{ color: 'var(--text3)' }}>已完成</span>
-              <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-            </div>
-            {list.filter((x) => x.done).map((it, i) => renderItem(it, i, isToday))}
-          </>
-        )}
-        {list.length === 0 && <p className="t-label" style={{ color: 'var(--text3)', padding: '12px 0' }}>这一天没有安排。</p>}
+  const batch = useBatchSelect(selItems.filter((it) => it.kind === 'task').map((it) => it.id))
+  const renderDayList = () => (
+    <div className="card flex flex-col gap-2 p-4">
+      {batch.active && (
+        <TaskBatchBar
+          count={batch.selected.size}
+          unfinishedCount={selItems.filter((it) => it.kind === 'task' && batch.selected.has(it.id) && !it.done).length}
+          allSelected={batch.allSelected}
+          onToggleAll={batch.toggleAll}
+          onCancel={batch.cancel}
+          onColor={() => setColorTarget(Array.from(batch.selected))}
+          onRemind={() => setRemindTarget(Array.from(batch.selected))}
+          onDelete={() => {}}
+          onMarkDone={() => { batch.selected.forEach((id) => updateTask(id, { done: true, lastDoneAt: Date.now() })); batch.cancel() }}
+          onMarkUndone={() => { batch.selected.forEach((id) => updateTask(id, { done: false, lastDoneAt: undefined })); batch.cancel() }}
+          onEditDeadline={(date) => { batch.selected.forEach((id) => updateTask(id, { deadline: date })); batch.cancel() }}
+          hideDelete
+        />
+      )}
+      <div className="flex items-center justify-between">
+        <span className="t-card" style={{ color: 'var(--text)', fontWeight: 600 }}>
+          {selected.getMonth() + 1} 月 {selected.getDate()} 日 · 周{WEEKDAYS[selected.getDay()]}
+        </span>
+        {selIsToday && <span className="t-small" style={{ color: '#137333' }}>今天</span>}
       </div>
-    )
-  }
-
-  const renderTimeAxis = (date: Date) => {
-    const list = itemsOf(date)
-    const timed = list.filter((it) => it.time && /^\d{1,2}:\d{2}$/.test(it.time))
-    const allDay = list.filter((it) => !it.time || !/^\d{1,2}:\d{2}$/.test(it.time))
-    const isToday = dayStr(date) === todayStr
-    const now = new Date()
-    return (
-      <div className="flex flex-col gap-2">
-        {/* 全天 */}
-        {allDay.length > 0 && (
-          <div className="card flex flex-col gap-1 p-3">
-            <span className="t-label" style={{ color: 'var(--text3)' }}>全天 · 未设时间</span>
-            {allDay.map((it, i) => renderItem(it, i, isToday))}
-          </div>
-        )}
-        {/* 时间轴 */}
-        <div className="card flex flex-col p-2" style={{ background: 'var(--surface-high)' }}>
-          {Array.from({ length: 24 }, (_, h) => {
-            const hourItems = timed.filter((it) => {
-              const hh = Number(it.time!.split(':')[0])
-              return hh === h
-            })
-            const isNowHour = isToday && now.getHours() === h
+      {selItems.length === 0 ? (
+        <p className="t-label" style={{ color: 'var(--text3)', padding: '12px 0' }}>这一天没有安排。</p>
+      ) : (
+        <>
+          {(() => {
+            const renderCalGroup = (label: string, items: CalItem[]) => {
+              const unfinished = items.filter((it) => !it.done)
+              const done = items.filter((it) => it.done)
+              return (
+                <>
+                  {unfinished.length > 0 && (
+                    <>
+                      <span className="t-label" style={{ color: 'var(--text2)' }}>{label}</span>
+                      {unfinished.map((it, i) => renderItem(it, i, selIsToday))}
+                    </>
+                  )}
+                  {done.length > 0 && (
+                    <>
+                      <div className="flex items-center gap-2" style={{ marginTop: 6 }}>
+                        <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                        <span className="t-label" style={{ color: 'var(--text3)' }}>已完成</span>
+                        <span style={{ flex: 1, height: 1, background: 'var(--border)' }} />
+                      </div>
+                      {done.map((it, i) => renderItem(it, i, selIsToday))}
+                    </>
+                  )}
+                </>
+              )
+            }
             return (
-              <div key={h} style={{ display: 'flex', minHeight: 52, borderTop: h > 0 ? '1px solid var(--surface)' : 'none', position: 'relative' }}>
-                <span className="t-small tabular" style={{ width: 40, color: 'var(--text3)', paddingTop: 2, flexShrink: 0 }}>{pad(h)}:00</span>
-                <div className="flex-1 flex flex-col gap-1" onClick={() => { if (isToday && hourItems.length === 0) { setSelected(date); setEditorOpen(true) } }}>
-                  {hourItems.map((it, i) => (
-                    <div key={`${it.id}-${i}`} onClick={(e) => { e.stopPropagation(); openAdjust(it) }} style={{ background: it.kind === 'task' ? (taskColorById(tasks.find((x) => x.id === it.id)?.color)?.bg ?? '#DCEAFB') : '#DEF0DA', borderLeft: `3px solid ${it.kind === 'task' ? (taskColorById(tasks.find((x) => x.id === it.id)?.color)?.bar ?? '#1E6FD9') : '#3E9E4A'}`, borderRadius: 8, padding: '4px 8px', opacity: it.done ? 0.5 : 1 }}>
-                      <span className="t-small" style={{ color: 'var(--text)', textDecoration: it.done ? 'line-through' : 'none' }}>{it.time} · {it.title}</span>
-                    </div>
-                  ))}
-                </div>
-                {isNowHour && (
-                  <span style={{ position: 'absolute', left: 0, right: 0, top: Math.round(now.getMinutes() / 60 * 52), height: 2, background: '#4285F4' }} />
-                )}
-              </div>
+              <>
+                {selItems.filter(isDailyItem).length > 0 && renderCalGroup('每天的', selItems.filter(isDailyItem))}
+                {selItems.filter((it) => !isDailyItem(it)).length > 0 && renderCalGroup('一次性的', selItems.filter((it) => !isDailyItem(it)))}
+              </>
             )
-          })}
-        </div>
-      </div>
-    )
-  }
-
-  const renderHeader = () => {
-    const label = view === 'month' ? `${cursor.getFullYear()} 年 ${cursor.getMonth() + 1} 月` : `${selected.getFullYear()} 年 ${selected.getMonth() + 1} 月`
-    return (
-      <header className="page-header">
-        <button className="back-btn" onClick={onBack} aria-label="返回"><ArrowLeft size={20} strokeWidth={1.75} /></button>
-        <button className="back-btn" onClick={() => setDrawerOpen(true)} aria-label="菜单"><Menu size={20} strokeWidth={1.75} /></button>
-        <span className="t-card" style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 2 }} onClick={goToday}>{label} <ChevronDown size={16} strokeWidth={1.75} /></span>
-        <span style={{ flex: 1 }} />
-        <button className="back-btn" onClick={() => setSearchQuery(searchQuery ? '' : '___')} aria-label="搜索"><Search size={20} strokeWidth={1.75} /></button>
-        <button className="back-btn" onClick={goToday} aria-label="回到今天"><span className="t-small tabular" style={{ fontWeight: 700, color: 'var(--primary)' }}>{new Date().getDate()}</span></button>
-        <button className="back-btn" onClick={() => onNavigate('todos')} aria-label="任务清单"><CheckCircle size={20} strokeWidth={1.75} /></button>
-        <button className="back-btn" onClick={() => onNavigate('settings')} aria-label="头像" style={{ background: 'var(--nav-pill)', borderRadius: '50%', width: 32, height: 32, padding: 0 }}>
-          <span className="t-body" style={{ color: 'var(--primary)' }}>A</span>
-        </button>
-      </header>
-    )
-  }
+          })()}
+        </>
+      )}
+    </div>
+  )
 
   return (
     <div className="page">
-      {renderHeader()}
-
-      {/* 搜索过滤 */}
-      {searchQuery && searchQuery !== '___' && (
-        <div style={{ padding: '0 16px 8px' }}>
-          <input autoFocus className="capsule-input" placeholder="搜索任务与习惯…" value={searchQuery === '___' ? '' : searchQuery} onChange={(e) => setSearchQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setSearchQuery('') }} />
-        </div>
-      )}
+      <header className="page-header">
+        <button className="back-btn" onClick={onBack} aria-label="返回"><ArrowLeft size={20} strokeWidth={1.75} /></button>
+        <span className="page-title">日历</span>
+      </header>
 
       <div className="page-body no-scroll" style={{ paddingBottom: 96 }}>
-        {/* 日视图 */}
-        {view === 'day' && (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <button onClick={() => { const d = addDays(selected, -1); setSelected(d); setCursor(d) }} style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronLeft size={20} strokeWidth={1.75} /></button>
-              <span className="t-card" style={{ fontWeight: 600 }}>周{WEEKDAYS[selected.getDay()]} · {selected.getMonth() + 1} 月 {selected.getDate()} 日</span>
-              <button onClick={() => { const d = addDays(selected, 1); setSelected(d); setCursor(d) }} style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronRight size={20} strokeWidth={1.75} /></button>
-            </div>
-            {renderTimeAxis(selected)}
+        {/* 顶栏：左 < 月份 >，右 周/月/年 */}
+        <div className="flex items-center justify-between" style={{ marginBottom: 12 }}>
+          <div className="flex items-center gap-1">
+            <button onClick={() => shift(-1)} aria-label="上一" style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronLeft size={20} strokeWidth={1.75} /></button>
+            <span className="t-body" style={{ color: 'var(--text)', fontWeight: 600 }}>{headerLabel}</span>
+            <button onClick={() => shift(1)} aria-label="下一" style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronRight size={20} strokeWidth={1.75} /></button>
           </div>
-        )}
-
-        {/* 日程视图 */}
-        {view === 'schedule' && (
-          <div className="flex flex-col gap-2">
-            {Array.from({ length: 14 }, (_, i) => addDays(new Date(), i)).map((d) => {
-              const list = itemsOf(d).filter((it) => !searchQuery || searchQuery === '___' || it.title.includes(searchQuery))
-              if (list.length === 0) return null
-              return (
-                <div key={dayStr(d)} className="card flex gap-3 p-3">
-                  <div className="flex flex-col items-center" style={{ width: 44, flexShrink: 0 }}>
-                    <span className="t-small" style={{ color: 'var(--text3)' }}>周{WEEKDAYS[d.getDay()]}</span>
-                    <span className="t-card tabular" style={{ fontWeight: 700, color: dayStr(d) === todayStr ? 'var(--primary)' : 'var(--text)' }}>{d.getDate()}</span>
-                  </div>
-                  <div className="flex-1 min-w-0">{renderDayList(d)}</div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-
-        {/* 3 天视图 */}
-        {view === 'three' && (
-          <div className="grid grid-cols-3 gap-2">
-            {threeDays(cursor).map((d) => (
-              <div key={dayStr(d)} className="card flex flex-col gap-2 p-2">
-                <div className="text-center">
-                  <span className="t-small" style={{ color: 'var(--text3)' }}>周{WEEKDAYS[d.getDay()]}</span>
-                  <span className="t-card tabular" style={{ fontWeight: 700, display: 'block', color: dayStr(d) === todayStr ? 'var(--primary)' : 'var(--text)' }}>{d.getDate()}</span>
-                </div>
-                {itemsOf(d).map((it, i) => (
-                  <div key={i} onClick={() => { setSelected(d); openAdjust(it) }} style={{ background: it.kind === 'task' ? '#DCEAFB' : '#DEF0DA', borderRadius: 6, padding: '3px 6px', opacity: it.done ? 0.5 : 1 }}>
-                    <span className="t-small" style={{ color: 'var(--text)', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.title}</span>
-                  </div>
-                ))}
-              </div>
+          <div className="flex items-center rounded-xl p-0.5" style={{ background: 'var(--surface)' }}>
+            {([['week', '周'], ['month', '月'], ['year', '年']] as const).map(([v, label]) => (
+              <button key={v} onClick={() => setView(v)} style={{ height: 32, padding: '0 12px', borderRadius: 10, background: view === v ? 'var(--canvas)' : 'transparent', color: view === v ? 'var(--text)' : 'var(--text3)', fontWeight: view === v ? 600 : 400, fontSize: 'var(--fs-label)' }}>
+                {label}
+              </button>
             ))}
           </div>
-        )}
+        </div>
 
-        {/* 周视图 */}
+        {/* 周视图：周条 + 当日列表 */}
         {view === 'week' && (
-          <div className="grid grid-cols-7 gap-2">
-            {weekDays(cursor).map((d) => (
-              <div key={dayStr(d)} className="card flex flex-col gap-2 p-2">
-                <div className="text-center">
-                  <span className="t-small" style={{ color: 'var(--text3)' }}>周{WEEKDAYS[d.getDay()]}</span>
-                  <span className="t-card tabular" style={{ fontWeight: 700, display: 'block', color: dayStr(d) === todayStr ? 'var(--primary)' : 'var(--text)' }}>{d.getDate()}</span>
-                </div>
-                {itemsOf(d).map((it, i) => (
-                  <div key={i} onClick={() => { setSelected(d); openAdjust(it) }} style={{ background: it.kind === 'task' ? '#DCEAFB' : '#DEF0DA', borderRadius: 6, padding: '3px 6px', opacity: it.done ? 0.5 : 1 }}>
-                    <span className="t-small" style={{ color: 'var(--text)', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{it.title}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* 月视图 */}
-        {view === 'month' && (
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <button onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() - 1, 1))} style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronLeft size={20} strokeWidth={1.75} /></button>
-              <span className="t-card" style={{ fontWeight: 600 }}>{cursor.getFullYear()} 年 {cursor.getMonth() + 1} 月</span>
-              <button onClick={() => setCursor((c) => new Date(c.getFullYear(), c.getMonth() + 1, 1))} style={{ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text2)' }}><ChevronRight size={20} strokeWidth={1.75} /></button>
-            </div>
-            <div className="card flex flex-col gap-2 p-4">
+          <>
+            <div className="card flex flex-col gap-2 p-4" onPointerDown={onStripPointerDown} onPointerMove={onStripPointerMove} onPointerUp={onStripPointerUp} style={{ touchAction: 'pan-y' }}>
+              <span className="t-label" style={{ color: 'var(--text2)' }}>{cursor.getFullYear()} 年 {cursor.getMonth() + 1} 月</span>
               <div className="grid grid-cols-7" style={{ gap: 4 }}>
-                {WEEKDAYS.map((w) => <div key={w} className="t-small" style={{ textAlign: 'center', color: 'var(--text3)' }}>周{w}</div>)}
-                {monthDays(cursor).map((d) => {
-                  const list = itemsOf(d)
-                  const isSel = dayStr(d) === dayStr(selected)
-                  const isToday = dayStr(d) === todayStr
+                {weekDays(cursor).map((d) => {
+                  const ds = dayStr(d)
+                  const isToday = ds === todayStr
+                  const isSel = ds === dayStr(selected)
+                  const items = itemsOf(d)
                   return (
-                    <button key={dayStr(d)} onClick={() => { setSelected(d); setView('day') }} style={{ height: 54, borderRadius: 8, border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)', background: isToday ? '#E8F0FE' : 'var(--surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', gap: 2, paddingTop: 3, opacity: d.getMonth() === cursor.getMonth() ? 1 : 0.4 }}>
-                      <span className="tabular" style={{ fontSize: 13, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
-                      {list.slice(0, 2).map((it, i) => (
-                        <span key={i} style={{ width: '90%', height: 6, borderRadius: 3, background: it.kind === 'task' ? '#4285F4' : '#3E9E4A', opacity: it.done ? 0.35 : 1 }} />
-                      ))}
-                      {list.length > 2 && <span className="t-small" style={{ color: 'var(--text3)', fontSize: 9 }}>+{list.length - 2}</span>}
+                    <button
+                      key={ds}
+                      onClick={() => { if (swiped.current) { swiped.current = false; return } setSelected(d) }}
+                      style={{
+                        height: 70,
+                        borderRadius: 14,
+                        border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)',
+                        background: isToday ? '#E8F0FE' : 'var(--surface)',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
+                      }}
+                    >
+                      <span className="t-small" style={{ color: isToday ? 'var(--primary)' : 'var(--text3)' }}>周{WEEKDAYS[d.getDay()]}</span>
+                      <span className="tabular" style={{ fontSize: 18, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
+                      {renderDots(items)}
                     </button>
                   )
                 })}
               </div>
             </div>
-            <div className="card flex flex-col gap-2 p-4">{renderDayList(selected)}</div>
-          </div>
+            <div className="flex flex-col gap-2" style={{ marginTop: 16 }}>{renderDayList()}</div>
+          </>
+        )}
+
+        {/* 月视图：整月网格（高度下调）+ 当日列表 */}
+        {view === 'month' && (
+          <>
+            <div className="card flex flex-col gap-2 p-4">
+              <span className="t-label" style={{ color: 'var(--text2)' }}>{cursor.getFullYear()} 年 {cursor.getMonth() + 1} 月</span>
+              <div className="grid grid-cols-7" style={{ gap: 4 }}>
+                {WEEKDAYS.map((w) => (
+                  <div key={w} className="t-small" style={{ textAlign: 'center', color: 'var(--text3)', padding: '1px 0' }}>周{w}</div>
+                ))}
+                {monthDays(cursor).map((d) => {
+                  const ds = dayStr(d)
+                  const isCur = d.getMonth() === cursor.getMonth()
+                  const items = itemsOf(d)
+                  const isSel = ds === dayStr(selected)
+                  const isToday = ds === todayStr
+                  return (
+                    <button
+                      key={ds}
+                      onClick={() => setSelected(d)}
+                      style={{
+                        height: 24,
+                        borderRadius: 8,
+                        border: isSel ? '1.5px solid var(--primary)' : '1px solid var(--border)',
+                        background: isToday ? '#E8F0FE' : 'var(--surface)',
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
+                        opacity: isCur ? 1 : 0.4,
+                      }}
+                    >
+                      <span className="tabular" style={{ fontSize: 13, fontWeight: isToday ? 700 : 500, color: 'var(--text)' }}>{d.getDate()}</span>
+                      {renderDots(items)}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2" style={{ marginTop: 16 }}>{renderDayList()}</div>
+          </>
+        )}
+
+        {/* 年视图热力图 */}
+        {view === 'year' && (
+          <>
+            <div className="flex items-center justify-between" style={{ marginBottom: 10 }}>
+              <span className="t-label" style={{ color: 'var(--text3)' }}>完成历史热力图</span>
+              <span className="t-small" style={{ color: 'var(--text3)' }}>从本版开始记录 · 之前留空</span>
+            </div>
+            <div className="grid grid-cols-7" style={{ gap: 3 }}>
+              {yearDays(cursor.getFullYear()).map((d) => {
+                const checked = checkinDates.includes(dayStr(d))
+                const isToday = dayStr(d) === todayStr
+                return (
+                  <div
+                    key={dayStr(d)}
+                    title={dayStr(d)}
+                    style={{
+                      aspectRatio: '1',
+                      borderRadius: 4,
+                      background: checked ? '#0B57D0' : 'var(--surface)',
+                      border: isToday ? '1px solid var(--primary)' : '1px solid var(--border)',
+                      opacity: checked ? 1 : 0.6,
+                    }}
+                  />
+                )
+              })}
+            </div>
+          </>
         )}
       </div>
 
-      {/* 抽屉 */}
-      {drawerOpen && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 82 }}>
-          <div onClick={() => setDrawerOpen(false)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.3)' }} />
-          <div className="card flex flex-col gap-2" style={{ position: 'fixed', top: 0, left: 0, bottom: 0, width: 260, background: 'var(--canvas)', borderRadius: '0 24px 24px 0', padding: '20px 16px' }}>
-            <span className="t-card" style={{ fontWeight: 700, padding: '0 8px 12px' }}>Anchor 日历</span>
-            {VIEWS.map((v) => (
-              <button key={v.id} onClick={() => { setView(v.id); setDrawerOpen(false) }} style={{ display: 'flex', alignItems: 'center', gap: 12, height: 46, padding: '0 14px', borderRadius: 9999, background: view === v.id ? 'var(--nav-pill)' : 'transparent', color: view === v.id ? 'var(--primary)' : 'var(--text)', fontWeight: view === v.id ? 600 : 400 }}>
-                {v.label}
-              </button>
-            ))}
-          </div>
-        </div>
+      {/* 一键回到今天 */}
+      {dayStr(selected) !== todayStr && (
+        <button
+          onClick={goToday}
+          className="rise-in"
+          style={{
+            position: 'fixed', right: 20, bottom: 24, zIndex: 60,
+            background: '#fff', color: '#333', borderRadius: 9999,
+            padding: '10px 20px', boxShadow: '0 4px 16px rgba(0,0,0,0.14)', border: '1px solid var(--border)',
+            fontWeight: 600,
+          }}
+        >
+          今天
+        </button>
       )}
 
-      {/* FAB */}
-      <button onClick={() => setEditorOpen(true)} aria-label="新建日程" style={{ position: 'fixed', right: 20, bottom: 90, zIndex: 64, width: 56, height: 56, borderRadius: 16, background: 'var(--primary)', color: 'var(--primary-ink)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 4px 16px rgba(0,0,0,0.2)' }}>
-        <Plus size={26} strokeWidth={2} />
-      </button>
-
-      {/* 新建日程编辑器 */}
-      {editorOpen && <CalendarEditor onClose={() => setEditorOpen(false)} onNavigate={onNavigate} />}
-
-      {/* 调整菜单（长按） */}
+      {/* 条目操作菜单（长按 / 点调整） */}
       {adjust && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 70 }}>
           <div onClick={() => setAdjust(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.3)' }} />
           <div className="card flex flex-col gap-2" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, margin: '0 auto', maxWidth: 430, background: 'var(--canvas)', borderRadius: '28px 28px 0 0', padding: '16px 20px 28px' }}>
-            <p className="t-body" style={{ fontWeight: 600 }}>{adjust.title}</p>
+            <div style={{ width: 32, height: 4, borderRadius: 2, background: 'var(--border)', margin: '0 auto 12px' }} />
+            <p className="t-body" style={{ color: 'var(--text)', fontWeight: 600 }}>{adjust.title}</p>
+
             <button className="chip" onClick={() => {
-              if (adjust.kind === 'task') { const t = tasks.find((x) => x.id === adjust.refId); if (t) { setEditingDraft({ ...t }); setEditingTaskId(t.id); setEditing('single'); setAdjust(null) } }
-              else { onNavigate('schedule'); setAdjust(null) }
+              if (adjust.kind === 'task') {
+                const t = tasks.find((x) => x.id === adjust.refId)
+                if (t) { setEditingDraft({ ...t }); setEditingTaskId(t.id); setEditing('single'); setAdjust(null) }
+              } else {
+                onNavigate('schedule')
+                setAdjust(null)
+              }
             }}>编辑</button>
+
             {adjust.kind === 'task' && (
               <>
                 <button className="chip" onClick={() => { setColorTarget([adjust.refId]); setAdjust(null) }}>颜色</button>
-                <button className="chip" onClick={() => { setRemindTarget([adjust.refId]); setAdjust(null) }}>提醒</button>
+                <button className="chip" onClick={() => { batch.start(); setAdjust(null) }}>批量选择</button>
               </>
             )}
+
             <div className="flex items-center gap-2">
-              <input type="date" className="chip flex-1" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} />
-              <button className="chip" disabled={!moveTo} onClick={() => { if (adjust.isSingle) updateTask(adjust.refId, { deadline: moveTo }); else addDayOverride({ kind: adjust.kind, refId: adjust.refId, date: adjust.naturalDate, action: 'move', toDate: moveTo }); setAdjust(null) }}>改到某天</button>
+              <input type="date" className="chip flex-1" value={moveTo} onChange={(e) => setMoveTo(e.target.value)} style={{ color: 'var(--text)' }} />
+              <button className="chip" disabled={!moveTo} style={{ background: moveTo ? 'var(--primary)' : 'var(--surface)', color: moveTo ? 'var(--primary-ink)' : 'var(--text3)' }} onClick={() => {
+                if (adjust.isSingle) updateTask(adjust.refId, { deadline: moveTo })
+                else addDayOverride({ kind: adjust.kind, refId: adjust.refId, date: adjust.naturalDate, action: 'move', toDate: moveTo })
+                setAdjust(null)
+              }}>改到某天</button>
             </div>
+
             {!adjust.isSingle && (
               <>
                 <button className="chip" onClick={() => { addDayOverride({ kind: adjust.kind, refId: adjust.refId, date: adjust.naturalDate, action: 'skip' }); setAdjust(null) }}>这天不做</button>
-                {hasOverride(adjust.kind, adjust.refId, adjust.naturalDate) && <button className="chip" style={{ color: '#B3261E' }} onClick={() => { clearDayOverride(adjust.kind, adjust.refId, adjust.naturalDate); setAdjust(null) }}>撤销调整</button>}
+                {hasOverride(adjust.kind, adjust.refId, adjust.naturalDate) && (
+                  <button className="chip" style={{ color: '#B3261E' }} onClick={() => { clearDayOverride(adjust.kind, adjust.refId, adjust.naturalDate); setAdjust(null) }}>撤销调整</button>
+                )}
               </>
             )}
+
             {confirming ? (
               <div className="flex items-center gap-2">
+                <span className="t-small" style={{ color: '#B3261E' }}>确认删除？</span>
                 <button className="chip" style={{ background: '#B3261E', color: '#fff' }} onClick={doDelete}>确认删除</button>
                 <button className="chip" onClick={() => setConfirming(false)}>取消</button>
               </div>
             ) : (
-              <button className="chip" style={{ color: '#B3261E' }} onClick={() => setConfirming(true)}>删除</button>
+              <button className="chip" style={{ color: '#B3261E' }} onClick={() => setConfirming(true)}>删除{adjust.kind === 'task' ? '任务' : '排期'}</button>
             )}
+
             <button className="chip" onClick={() => setAdjust(null)}>取消</button>
           </div>
         </div>
       )}
 
+      {/* 编辑任务 */}
       {editing && (
         <div className="rise-in" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'var(--canvas)', overflowY: 'auto', padding: 16 }}>
-          <TaskEditor initialType="single" initialDraft={editingDraft ?? undefined} onAdd={(d) => { if (editingTaskId) updateTask(editingTaskId, d); setEditing(null); setEditingDraft(null); setEditingTaskId(null) }} onCancel={() => { setEditing(null); setEditingDraft(null); setEditingTaskId(null) }} />
+          <TaskEditor
+            initialType="single"
+            initialDraft={editingDraft ?? undefined}
+            onAdd={(d) => { if (editingTaskId) updateTask(editingTaskId, d); setEditing(null); setEditingDraft(null); setEditingTaskId(null) }}
+            onCancel={() => { setEditing(null); setEditingDraft(null); setEditingTaskId(null) }}
+          />
         </div>
       )}
 
       {colorTarget && (
-        <TaskColorPicker current={colorTarget.length === 1 ? tasks.find((t) => t.id === colorTarget[0])?.color : undefined} onConfirm={(color) => { colorTarget.forEach((id) => updateTask(id, { color })); setColorTarget(null) }} onClose={() => setColorTarget(null)} />
+        <TaskColorPicker
+          current={colorTarget.length === 1 ? tasks.find((t) => t.id === colorTarget[0])?.color : undefined}
+          onConfirm={(color) => { colorTarget.forEach((id) => updateTask(id, { color })); setColorTarget(null) }}
+          onClose={() => setColorTarget(null)}
+        />
       )}
-      {remindTarget && <TaskReminderEditor ids={remindTarget} onClose={() => setRemindTarget(null)} />}
-    </div>
-  )
-}
 
-/* 全屏新建/编辑日程（简化版） */
-function CalendarEditor({ onClose, onNavigate }: { onClose: () => void; onNavigate: (t: string) => void }) {
-  const { addTask, addHabit, scheduleHabit, habits } = useApp()
-  const [title, setTitle] = useState('')
-  const [type, setType] = useState<'task' | 'habit'>('task')
-  const [date, setDate] = useState(() => dayStr(new Date()))
-  const [hour, setHour] = useState(() => new Date().getHours() + 1)
-  const [minute, setMinute] = useState(0)
-  const [color, setColor] = useState<string | undefined>(undefined)
-
-  const save = () => {
-    if (!title.trim()) return
-    const execTime = `${pad(hour)}:${pad(minute)}`
-    if (type === 'task') {
-      addTask({ title: title.trim(), type: 'single', weekdays: [], parity: 'every', execTime, dayTimes: {}, deadline: date, quadrant: 'q2', coins: 10, color })
-    } else {
-      const habit = addHabit({ name: title.trim(), wishes: [], kind: 'quantifiable', normalAction: title.trim(), fallbackAction: `保底 ${title.trim()}`, unit: '次', totalTarget: 30, normalValue: 1, stepValue: 1, anyAmountCounts: true, fallbackValue: 1, normalCoins: 1, fallbackCoins: 1, color: color ?? '#0B57D0' })
-      scheduleHabit(habit.id, 'morning', execTime)
-    }
-    onClose()
-  }
-
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 85, background: 'var(--canvas)', display: 'flex', flexDirection: 'column' }}>
-      <header className="page-header">
-        <button className="back-btn" onClick={onClose} aria-label="关闭"><X size={20} strokeWidth={1.75} /></button>
-        <span style={{ flex: 1 }} />
-        <button className="chip" style={{ background: 'var(--primary)', color: 'var(--primary-ink)' }} onClick={save}>保存</button>
-      </header>
-      <div className="page-body no-scroll" style={{ padding: 16 }}>
-        <input className="t-h1" placeholder="添加标题" value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: '100%', border: 'none', outline: 'none', background: 'transparent', color: 'var(--text)' }} autoFocus />
-        <div className="flex gap-2" style={{ marginTop: 12 }}>
-          {([['task', '一次性任务'], ['habit', '长期习惯']] as const).map(([t, label]) => (
-            <button key={t} className="chip" style={{ background: type === t ? 'var(--primary)' : 'var(--surface)', color: type === t ? 'var(--primary-ink)' : 'var(--text3)' }} onClick={() => setType(t)}>{label}</button>
-          ))}
-        </div>
-        <div className="card flex flex-col gap-3 p-4" style={{ marginTop: 16 }}>
-          <span className="t-label" style={{ color: 'var(--text2)' }}>时间</span>
-          <TimeWheelPicker withDate date={date} hour={hour} minute={minute} onDate={setDate} onHour={setHour} onMinute={setMinute} />
-        </div>
-        <div className="card flex flex-col gap-2 p-4" style={{ marginTop: 14 }}>
-          <span className="t-label" style={{ color: 'var(--text2)' }}>颜色</span>
-          <div className="flex items-center gap-3">
-            {TASK_COLORS.map((c) => (
-              <button key={c.id} onClick={() => setColor(c.id)} style={{ width: 28, height: 28, borderRadius: '50%', background: c.bar, outline: color === c.id ? '2px solid var(--primary)' : 'none', outlineOffset: 2 }} />
-            ))}
-          </div>
-        </div>
-      </div>
+      {remindTarget && (
+        <TaskReminderEditor ids={remindTarget} onClose={() => setRemindTarget(null)} />
+      )}
     </div>
   )
 }
