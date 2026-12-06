@@ -64,16 +64,34 @@
 }
 
 .lab-switcher {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
   background: #efede8;
   padding: 3px;
   border-radius: 10px;
 }
 
+/* 滑块在三项之间滑动，而不是瞬间跳变 */
+.lab-switch-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 3);
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(31, 32, 34, 0.08), 0 0 0 1px rgba(31, 32, 34, 0.04);
+  transform: translateX(calc(var(--lab-switch-index, 0) * 100%));
+  transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+  pointer-events: none;
+}
+
 .lab-switch-btn {
+  position: relative;
+  z-index: 1;
   min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
   border-radius: 8px;
   display: flex;
   flex-direction: column;
@@ -81,7 +99,11 @@
   justify-content: center;
   gap: 1px;
   color: #6b6a64;
-  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.25s ease, transform 0.2s ease;
+}
+
+.lab-switch-btn:active {
+  transform: scale(0.96);
 }
 
 .lab-switch-name {
@@ -98,9 +120,7 @@
 }
 
 .lab-switch-btn.is-active {
-  background: #ffffff;
   color: #1f2022;
-  box-shadow: 0 1px 2px rgba(31, 32, 34, 0.08), 0 0 0 1px rgba(31, 32, 34, 0.04);
 }
 
 .lab-summary-strip {
@@ -110,6 +130,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  animation: lab-fade 0.32s ease both;
 }
 
 /* =====================================================================
@@ -125,7 +146,17 @@
   color: var(--lab-text);
   font-family: var(--lab-font-sans);
   -webkit-font-smoothing: antialiased;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.36s ease, color 0.36s ease;
+}
+
+.lab-mockup button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.lab-mockup button:focus-visible {
+  outline: 2px solid var(--lab-accent);
+  outline-offset: 2px;
 }
 
 .lab-scroll {
@@ -133,18 +164,78 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
   padding: var(--lab-page-top) var(--lab-page-x) var(--lab-page-bottom);
   display: flex;
   flex-direction: column;
   gap: var(--lab-section-gap);
+  /* 纸纹随内容滚动 */
+  background-image: var(--lab-grain);
+  background-size: 200px 200px;
+  background-attachment: local;
 }
 
-/* 区块顺序：由主题 layout.order 决定 */
-.lab-hero { order: 0; }
-.lab-search { order: var(--lab-order-search); }
-.lab-entries-grid { order: var(--lab-order-entries); }
-.lab-section--focus { order: var(--lab-order-focus); }
-.lab-section--inspiration { order: var(--lab-order-inspiration); }
+/* 区块顺序：由主题 layout.order 决定；同一个序号也驱动错峰入场 */
+.lab-hero { order: 0; --lab-i: 0; }
+.lab-search { order: var(--lab-order-search); --lab-i: var(--lab-order-search); }
+.lab-entries-grid { order: var(--lab-order-entries); --lab-i: var(--lab-order-entries); }
+.lab-section--focus { order: var(--lab-order-focus); --lab-i: var(--lab-order-focus); }
+.lab-section--inspiration { order: var(--lab-order-inspiration); --lab-i: var(--lab-order-inspiration); }
+
+/* fill-mode 用 backwards：入场结束后释放 transform，不影响按压缩放 */
+.lab-scroll > * {
+  animation: lab-rise var(--lab-dur-slow) var(--lab-ease-spring) backwards;
+  animation-delay: calc(var(--lab-i, 0) * var(--lab-stagger));
+}
+
+@keyframes lab-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--lab-rise-distance));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lab-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes lab-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.82); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- 按压反馈（各主题由 press-scale / press-opacity 决定手感） ---------- */
+.lab-search,
+.lab-entry,
+.lab-focus-row,
+.lab-story-toggle,
+.lab-search-action {
+  transition:
+    transform var(--lab-dur-base) var(--lab-ease-spring),
+    opacity var(--lab-dur-base) var(--lab-ease),
+    background-color var(--lab-dur-base) var(--lab-ease),
+    color var(--lab-dur-base) var(--lab-ease);
+}
+
+.lab-search:active,
+.lab-entry:active {
+  transform: scale(var(--lab-press-scale));
+  opacity: var(--lab-press-opacity);
+  transition-duration: var(--lab-dur-fast);
+}
+
+.lab-focus-row:active,
+.lab-story-toggle:active {
+  opacity: var(--lab-press-opacity);
+  transition-duration: var(--lab-dur-fast);
+}
 
 /* ---------- Hero ---------- */
 .lab-hero {
@@ -195,7 +286,6 @@
   min-height: var(--lab-search-h);
   text-align: left;
   color: var(--lab-text);
-  transition: background-color 0.15s ease;
 }
 
 .lab-search-icon {
@@ -237,7 +327,6 @@
   min-width: 0;
   text-align: left;
   color: var(--lab-text);
-  transition: background-color 0.15s ease;
 }
 
 .lab-entry:nth-child(1) { --lab-entry-tone: var(--lab-tone-1); --lab-entry-tone-soft: var(--lab-tone-1-soft); }
@@ -359,12 +448,33 @@
   border: 1.5px solid var(--lab-line-strong);
   border-radius: var(--lab-r-check);
   color: var(--lab-check-ink);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition:
+    background-color var(--lab-dur-base) var(--lab-ease),
+    border-color var(--lab-dur-base) var(--lab-ease);
 }
 
 .lab-focus-row.is-done .lab-focus-check {
   background: var(--lab-check-fill);
   border-color: var(--lab-check-fill);
+  animation: lab-pop var(--lab-dur-slow) var(--lab-ease-spring);
+}
+
+/* 对勾用描边「画」出来 */
+.lab-check-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--lab-dur-fast) var(--lab-ease);
+}
+
+.lab-focus-row.is-done .lab-check-mark path {
+  stroke-dashoffset: 0;
+  transition-duration: var(--lab-dur-slow);
+  transition-delay: 60ms;
 }
 
 .lab-focus-content {
@@ -380,13 +490,27 @@
   font-weight: var(--lab-weight-body);
   line-height: 1.5;
   color: var(--lab-text);
-  transition: color 0.15s ease;
+  transition: color var(--lab-dur-base) var(--lab-ease);
 }
 
 .lab-focus-row.is-done .lab-focus-title {
   color: var(--lab-text-3);
-  text-decoration: line-through;
-  text-decoration-color: var(--lab-line-strong);
+}
+
+/* 删除线从左到右划过，而不是瞬间出现 */
+.lab-focus-title-text {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 58%;
+  background-size: 0% 1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-size var(--lab-dur-base) var(--lab-ease);
+}
+
+.lab-focus-row.is-done .lab-focus-title-text {
+  background-size: 100% 1px;
+  transition-duration: var(--lab-dur-slow);
 }
 
 .lab-focus-time {
@@ -462,13 +586,14 @@
   font-size: 14px;
   line-height: 1.75;
   color: var(--lab-text-2);
+  overflow: hidden;
+  transition: max-height var(--lab-dur-slow) var(--lab-ease);
 }
 
+/* 收起时末行渐隐，比省略号更安静 */
 .lab-story-text.is-clamped {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 40%, transparent 100%);
 }
 
 .lab-story-toggle {
@@ -479,22 +604,55 @@
   padding: 0;
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   font-size: var(--lab-size-meta);
   font-weight: 500;
   color: var(--lab-accent);
 }
 
+.lab-story-chevron {
+  transition: transform var(--lab-dur-slow) var(--lab-ease-spring);
+}
+
+.lab-story-toggle.is-expanded .lab-story-chevron {
+  transform: rotate(180deg);
+}
+
 /* ---------- Bottom Nav ---------- */
 .lab-bottom-nav {
+  --lab-nav-pad: 0px;
+  position: relative;
   flex-shrink: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  background: var(--lab-nav-bg);
+  background-color: var(--lab-nav-bg);
+  background-image: var(--lab-grain);
+  background-size: 200px 200px;
   padding-bottom: env(safe-area-inset-bottom, 0px);
+  transition: background-color 0.36s ease, border-color 0.36s ease;
+}
+
+/* 共享指示器：宽度 = 一栏，按索引平移；形状由 nav trait 的 ::before 决定 */
+.lab-nav-indicator {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  left: var(--lab-nav-pad);
+  width: calc((100% - 2 * var(--lab-nav-pad)) / 4);
+  transform: translateX(calc(var(--lab-nav-index, 0) * 100%));
+  transition: transform var(--lab-dur-slow) var(--lab-ease-spring);
+  pointer-events: none;
+}
+
+.lab-nav-indicator::before {
+  content: '';
+  position: absolute;
 }
 
 .lab-nav-item {
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -502,13 +660,19 @@
   gap: 4px;
   min-height: 56px;
   color: var(--lab-text-3);
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: color var(--lab-dur-base) var(--lab-ease);
 }
 
 .lab-nav-icon {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: transform var(--lab-dur-base) var(--lab-ease-spring);
+}
+
+.lab-nav-item:active .lab-nav-icon {
+  transform: scale(0.86);
+  transition-duration: var(--lab-dur-fast);
 }
 
 .lab-nav-label {
@@ -519,10 +683,6 @@
 
 .lab-nav-item.is-active {
   color: var(--lab-text);
-}
-
-.lab-nav-item.is-active .lab-nav-label {
-  font-weight: 500;
 }
 
 /* =====================================================================
@@ -622,7 +782,7 @@
 /* ===== search = capsule：实体胶囊 + 黄铜按键 ===== */
 .lab-mockup[data-search="capsule"] .lab-search {
   padding: 0 6px 0 18px;
-  background: var(--lab-surface);
+  background: var(--lab-surface-sheen), var(--lab-surface);
   border-radius: var(--lab-r-control);
   box-shadow: var(--lab-shadow-surface);
 }
@@ -637,7 +797,7 @@
 }
 
 .lab-mockup[data-search="capsule"] .lab-search:active {
-  background: var(--lab-surface-2);
+  background-color: var(--lab-surface-2);
 }
 
 /* ===== entries = table：三栏表格，发丝内线 + 墨色外框 ===== */
@@ -720,7 +880,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px;
-  background: var(--lab-surface);
+  background: var(--lab-surface-sheen), var(--lab-surface);
   border-radius: var(--lab-r-surface);
   box-shadow: var(--lab-shadow-surface);
 }
@@ -734,7 +894,7 @@
 }
 
 .lab-mockup[data-entries="bento"] .lab-entry:active {
-  background: var(--lab-surface-2);
+  background-color: var(--lab-surface-2);
 }
 
 .lab-mockup[data-entries="bento"] .lab-entry-icon {
@@ -850,21 +1010,36 @@
   letter-spacing: 0.08em;
 }
 
-/* ===== focus = panel：单层面板，内部只用分隔线 ===== */
+/* ===== focus = panel：单层面板，内部只用内缩分隔线；按压高亮铺满整行 ===== */
 .lab-mockup[data-focus="panel"] .lab-focus-list {
-  padding: 4px 16px;
-  background: var(--lab-surface);
+  padding: 4px 0;
+  overflow: hidden;
+  background: var(--lab-surface-sheen), var(--lab-surface);
   border-radius: var(--lab-r-surface);
   box-shadow: var(--lab-shadow-surface);
 }
 
 .lab-mockup[data-focus="panel"] .lab-focus-row {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--lab-line);
+  position: relative;
+  padding: 10px 16px;
 }
 
-.lab-mockup[data-focus="panel"] .lab-focus-row:last-child {
-  border-bottom: none;
+.lab-mockup[data-focus="panel"] .lab-focus-row::after {
+  content: '';
+  position: absolute;
+  left: 48px;
+  right: 16px;
+  bottom: 0;
+  height: 1px;
+  background: var(--lab-line);
+}
+
+.lab-mockup[data-focus="panel"] .lab-focus-row:last-child::after {
+  display: none;
+}
+
+.lab-mockup[data-focus="panel"] .lab-focus-row:active {
+  background-color: var(--lab-surface-2);
 }
 
 .lab-mockup[data-focus="panel"] .lab-focus-tag {
@@ -924,22 +1099,30 @@
 .lab-mockup[data-inspiration="tiles"] .lab-quote,
 .lab-mockup[data-inspiration="tiles"] .lab-story {
   padding: 18px;
-  background: var(--lab-surface);
+  background: var(--lab-surface-sheen), var(--lab-surface);
   border-radius: var(--lab-r-surface);
   box-shadow: var(--lab-shadow-surface);
 }
 
 .lab-mockup[data-inspiration="tiles"] .lab-quote {
-  background: var(--lab-surface-2);
+  background: var(--lab-surface-sheen), var(--lab-surface-2);
 }
 
 .lab-mockup[data-inspiration="tiles"] .lab-quote-kicker {
   color: var(--lab-accent);
 }
 
-/* ===== nav = ruled：分栏刻度，激活项顶部信号条 ===== */
+/* ===== nav = ruled：分栏刻度，信号条在各栏顶部滑动 ===== */
 .lab-mockup[data-nav="ruled"] .lab-bottom-nav {
   border-top: 1px solid var(--lab-line-strong);
+}
+
+.lab-mockup[data-nav="ruled"] .lab-nav-indicator::before {
+  top: -1px;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--lab-accent);
 }
 
 .lab-mockup[data-nav="ruled"] .lab-nav-item {
@@ -955,25 +1138,22 @@
   letter-spacing: 0.06em;
 }
 
-.lab-mockup[data-nav="ruled"] .lab-nav-item.is-active::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--lab-accent);
-}
-
-.lab-mockup[data-nav="ruled"] .lab-nav-item.is-active .lab-nav-label {
-  font-weight: 600;
-}
-
-/* ===== nav = text：纯文字导航，激活项下方一枚墨点 ===== */
+/* ===== nav = text：纯文字导航，一枚墨点在文字下方滑动 ===== */
 .lab-mockup[data-nav="text"] .lab-bottom-nav {
+  --lab-nav-pad: 12px;
   border-top: 1px solid var(--lab-line);
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: var(--lab-nav-pad);
+  padding-right: var(--lab-nav-pad);
+}
+
+.lab-mockup[data-nav="text"] .lab-nav-indicator::before {
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 11px);
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--lab-accent);
 }
 
 .lab-mockup[data-nav="text"] .lab-nav-icon {
@@ -982,7 +1162,7 @@
 
 .lab-mockup[data-nav="text"] .lab-nav-item {
   min-height: 60px;
-  gap: 6px;
+  padding-bottom: 8px;
 }
 
 .lab-mockup[data-nav="text"] .lab-nav-label {
@@ -990,35 +1170,52 @@
   letter-spacing: 0.06em;
 }
 
-.lab-mockup[data-nav="text"] .lab-nav-item::after {
-  content: '';
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: transparent;
+.lab-mockup[data-nav="text"] .lab-nav-item:active .lab-nav-label {
+  opacity: var(--lab-press-opacity);
 }
 
-.lab-mockup[data-nav="text"] .lab-nav-item.is-active::after {
-  background: var(--lab-accent);
-}
-
-/* ===== nav = dock：在文档流内的悬浮坞（不遮挡内容） ===== */
+/* ===== nav = dock：在文档流内的悬浮坞（不遮挡内容），胶囊底在各项间滑动 ===== */
 .lab-mockup[data-nav="dock"] .lab-bottom-nav {
-  gap: 4px;
+  --lab-nav-pad: 6px;
   margin: 0 12px calc(12px + env(safe-area-inset-bottom, 0px));
-  padding: 6px;
-  background: var(--lab-surface-3);
+  padding: var(--lab-nav-pad);
+  background-color: var(--lab-surface-3);
+  background-image: var(--lab-surface-sheen), var(--lab-grain);
+  background-size: auto, 200px 200px;
   border-radius: 24px;
   box-shadow: var(--lab-shadow-dock);
+}
+
+.lab-mockup[data-nav="dock"] .lab-nav-indicator {
+  top: var(--lab-nav-pad);
+  bottom: var(--lab-nav-pad);
+}
+
+.lab-mockup[data-nav="dock"] .lab-nav-indicator::before {
+  inset: 0 2px;
+  border-radius: 18px;
+  background: var(--lab-accent-soft);
 }
 
 .lab-mockup[data-nav="dock"] .lab-nav-item {
   min-height: 52px;
   gap: 3px;
-  border-radius: 18px;
 }
 
 .lab-mockup[data-nav="dock"] .lab-nav-item.is-active {
-  background: var(--lab-accent-soft);
   color: var(--lab-accent);
+}
+
+/* =====================================================================
+   减少动态效果：尊重系统设置
+   ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  .lab-page *,
+  .lab-page *::before,
+  .lab-page *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
 }

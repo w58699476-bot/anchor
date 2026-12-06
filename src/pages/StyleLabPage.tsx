@@ -1,8 +1,8 @@
-import React, { useState } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   CalendarDays,
-  Check,
+  ChevronDown,
   Flame,
   GraduationCap,
   PenLine,
@@ -84,6 +84,15 @@ const MOCK_NAV_ITEMS: MockNavItem[] = [
   { id: 'settings', label: '设置', icon: Settings },
 ]
 
+/** 自绘对勾：用描边动画「画」出来，而不是瞬间出现 */
+function CheckMark({ size }: { size: number }) {
+  return (
+    <svg className="lab-check-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} />
+    </svg>
+  )
+}
+
 export function StyleLabPage({ onBack }: { onBack: () => void }) {
   const [variant, setVariant] = useState<StyleLabVariant>('ledger')
   const [doneIds, setDoneIds] = useState<Record<string, boolean>>(() =>
@@ -91,16 +100,44 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
   )
   const [storyExpanded, setStoryExpanded] = useState(false)
   const [activeNavId, setActiveNavId] = useState('today')
+  const [storyHeights, setStoryHeights] = useState<{ collapsed: number; full: number } | null>(null)
+  const storyRef = useRef<HTMLParagraphElement>(null)
 
   const theme = STYLE_LAB_THEMES[variant]
   const themeVars = styleLabThemeToCssVars(theme)
   const themeAttrs = styleLabThemeToDataAttrs(theme)
   const icon = theme.icon
   const completedCount = MOCK_FOCUS_ITEMS.filter((item) => doneIds[item.id]).length
+  const variantIndex = STYLE_LAB_VARIANT_ORDER.indexOf(variant)
+  const navIndex = Math.max(0, MOCK_NAV_ITEMS.findIndex((item) => item.id === activeNavId))
 
   const toggleFocus = (id: string) => {
     setDoneIds((prev) => ({ ...prev, [id]: !prev[id] }))
   }
+
+  // 故事展开：测量两行高度与全文高度，用 max-height 做真实的高度过渡
+  const measureStory = useCallback(() => {
+    const el = storyRef.current
+    if (!el) return
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight) || 24
+    const next = { collapsed: Math.round(lineHeight * 2), full: el.scrollHeight }
+    setStoryHeights((prev) =>
+      prev && prev.collapsed === next.collapsed && prev.full === next.full ? prev : next,
+    )
+  }, [])
+
+  useLayoutEffect(() => {
+    measureStory()
+    const container = storyRef.current?.closest('.lab-scroll')
+    if (!container || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measureStory)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [variant, measureStory])
+
+  const storyStyle: React.CSSProperties | undefined = storyHeights
+    ? { maxHeight: storyExpanded ? storyHeights.full : storyHeights.collapsed }
+    : undefined
 
   return (
     <div className="lab-page">
@@ -116,7 +153,13 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
           </div>
         </div>
 
-        <div className="lab-switcher" role="tablist" aria-label="界面风格切换">
+        <div
+          className="lab-switcher"
+          role="tablist"
+          aria-label="界面风格切换"
+          style={{ '--lab-switch-index': variantIndex } as React.CSSProperties}
+        >
+          <span className="lab-switch-indicator" aria-hidden="true" />
           {STYLE_LAB_VARIANT_ORDER.map((id) => {
             const item = STYLE_LAB_THEMES[id]
             const active = variant === id
@@ -135,12 +178,15 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
           })}
         </div>
 
-        <div className="lab-summary-strip">{theme.principle}</div>
+        <div className="lab-summary-strip" key={variant}>
+          {theme.principle}
+        </div>
       </header>
 
       {/* 共用同一套样机结构：tokens → CSS 变量，layout trait → data-* 属性 */}
       <div className="lab-mockup" {...themeAttrs} style={themeVars}>
-        <div className="lab-scroll no-scroll">
+        {/* key 绑定主题：切换时回到顶部并重放错峰入场 */}
+        <div className="lab-scroll no-scroll" key={variant}>
           {/* 顶部问候 */}
           <div className="lab-hero">
             <div className="lab-hero-meta">
@@ -205,10 +251,12 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
                     onClick={() => toggleFocus(item.id)}
                   >
                     <span className="lab-focus-check">
-                      {done && <Check size={icon.check} strokeWidth={2.4} />}
+                      <CheckMark size={icon.check} />
                     </span>
                     <span className="lab-focus-content">
-                      <span className="lab-focus-title">{item.title}</span>
+                      <span className="lab-focus-title">
+                        <span className="lab-focus-title-text">{item.title}</span>
+                      </span>
                       <span className="lab-focus-time">{item.time}</span>
                     </span>
                     <span className="lab-focus-tag">{item.tag}</span>
@@ -239,23 +287,34 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
                   <span className="lab-quote-kicker">{MOCK_STORY.kicker}</span>
                 </div>
                 <p className="lab-story-title">{MOCK_STORY.title}</p>
-                <p className={`lab-story-text ${storyExpanded ? '' : 'is-clamped'}`}>
+                <p
+                  ref={storyRef}
+                  className={`lab-story-text ${storyExpanded ? 'is-expanded' : 'is-clamped'}`}
+                  style={storyStyle}
+                >
                   {MOCK_STORY.text}
                 </p>
                 <button
                   type="button"
-                  className="lab-story-toggle"
+                  className={`lab-story-toggle ${storyExpanded ? 'is-expanded' : ''}`}
+                  aria-expanded={storyExpanded}
                   onClick={() => setStoryExpanded((v) => !v)}
                 >
                   {storyExpanded ? '收起' : '展开'}
+                  <ChevronDown className="lab-story-chevron" size={14} strokeWidth={icon.stroke + 0.2} />
                 </button>
               </div>
             </div>
           </section>
         </div>
 
-        {/* 底部导航示意 */}
-        <nav className="lab-bottom-nav" aria-label="底部导航示意">
+        {/* 底部导航示意：一个共享指示器在各项之间滑动 */}
+        <nav
+          className="lab-bottom-nav"
+          aria-label="底部导航示意"
+          style={{ '--lab-nav-index': navIndex } as React.CSSProperties}
+        >
+          <span className="lab-nav-indicator" aria-hidden="true" />
           {MOCK_NAV_ITEMS.map((item) => {
             const Icon = item.icon
             const active = activeNavId === item.id

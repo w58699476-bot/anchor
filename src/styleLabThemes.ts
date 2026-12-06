@@ -5,7 +5,7 @@ import type React from 'react'
  *
  * 设计约定：
  * 1. 页面结构只有一份（StyleLabPage），主题由两部分组成：
- *    - tokens：颜色 / 字体 / 字阶 / 间距 / 圆角 / 阴影，全部输出为 --lab-* CSS 变量；
+ *    - tokens：颜色 / 字体 / 字阶 / 间距 / 圆角 / 材质 / 动效，全部输出为 --lab-* CSS 变量；
  *    - layout：构图特征（trait），输出为 data-* 属性，由 CSS 按特征而非主题名切换版式。
  * 2. trait 与主题解耦：任何新主题都可以自由组合 hero / search / entries / focus / inspiration / nav / heading，
  *    以后推广到全应用时，只需把同一套 token 名与 trait 名用到其他页面即可。
@@ -104,6 +104,25 @@ export interface StyleLabTokens {
   // 材质
   shadowSurface: string
   shadowDock: string
+  /** 表面上的极淡光泽层（CSS background 图层，'none' 表示无） */
+  surfaceSheen: string
+  /** 纸纹 / 颗粒噪点（随内容滚动的 background-image） */
+  grain: string
+
+  // 动效：每套主题有自己的「手感」
+  durFast: string
+  durBase: string
+  durSlow: string
+  /** 常规缓动（状态切换） */
+  ease: string
+  /** 指示器滑动 / 入场缓动（可带轻微回弹） */
+  easeSpring: string
+  /** 按下时的缩放与透明度 */
+  pressScale: string
+  pressOpacity: string
+  /** 入场位移与错峰间隔 */
+  riseDistance: string
+  stagger: string
 }
 
 export interface StyleLabIconSpec {
@@ -129,6 +148,20 @@ const SANS =
 const SERIF =
   '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif'
 const MONO = '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace'
+
+/**
+ * 生成纸纹 / 颗粒：单色噪点，alpha = 噪声 × k（平均不透明度约 k/2）。
+ * 以 background-image 铺在滚动容器上并随内容滚动，像真实纸张而非屏幕蒙层。
+ */
+function grain(rgb: [number, number, number], k: number): string {
+  const [r, g, b] = rgb
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'>` +
+    `<filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/>` +
+    `<feColorMatrix values='0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} ${k} 0 0 0 0'/></filter>` +
+    `<rect width='100%' height='100%' filter='url(#g)'/></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+}
 
 export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
   // ─────────────────────────────────────────────────────────────
@@ -211,6 +244,19 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
 
       shadowSurface: 'none',
       shadowDock: 'none',
+      surfaceSheen: 'none',
+      grain: grain([0.12, 0.12, 0.13], 0.09),
+
+      // 干脆、机械：短时长，无回弹，按下靠底色反转
+      durFast: '90ms',
+      durBase: '160ms',
+      durSlow: '320ms',
+      ease: 'cubic-bezier(0.2, 0, 0, 1)',
+      easeSpring: 'cubic-bezier(0.2, 0, 0, 1)',
+      pressScale: '1',
+      pressOpacity: '1',
+      riseDistance: '4px',
+      stagger: '35ms',
     },
     icon: { entry: 20, search: 18, nav: 20, check: 13, stroke: 1.5 },
   },
@@ -295,6 +341,19 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
 
       shadowSurface: 'none',
       shadowDock: 'none',
+      surfaceSheen: 'none',
+      grain: grain([0.2, 0.17, 0.12], 0.13),
+
+      // 舒缓、像翻纸：较长时长，柔和减速，按下靠墨色变淡
+      durFast: '140ms',
+      durBase: '280ms',
+      durSlow: '520ms',
+      ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
+      easeSpring: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      pressScale: '1',
+      pressOpacity: '0.55',
+      riseDistance: '10px',
+      stagger: '60ms',
     },
     icon: { entry: 18, search: 18, nav: 18, check: 12, stroke: 1.3 },
   },
@@ -379,6 +438,19 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
 
       shadowSurface: 'inset 0 1px 0 rgba(255, 244, 226, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35)',
       shadowDock: 'inset 0 1px 0 rgba(255, 244, 226, 0.06), 0 12px 32px rgba(0, 0, 0, 0.5)',
+      surfaceSheen: 'linear-gradient(180deg, rgba(255, 244, 226, 0.035) 0%, rgba(255, 244, 226, 0) 55%)',
+      grain: grain([1, 0.96, 0.9], 0.05),
+
+      // 实体、有弹性：按下微缩，指示器带轻微回弹
+      durFast: '110ms',
+      durBase: '220ms',
+      durSlow: '420ms',
+      ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      easeSpring: 'cubic-bezier(0.34, 1.32, 0.64, 1)',
+      pressScale: '0.97',
+      pressOpacity: '1',
+      riseDistance: '12px',
+      stagger: '45ms',
     },
     icon: { entry: 20, search: 18, nav: 20, check: 13, stroke: 1.6 },
   },
