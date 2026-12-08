@@ -66,24 +66,25 @@
 .lab-switcher {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(var(--lab-switch-count, 4), 1fr);
   background: #efede8;
   padding: 3px;
   border-radius: 10px;
 }
 
-/* 滑块在三项之间滑动，而不是瞬间跳变 */
+/* 滑块在各项之间平滑滑动，而不是瞬间跳变 */
 .lab-switch-indicator {
   position: absolute;
   top: 3px;
   bottom: 3px;
   left: 3px;
-  width: calc((100% - 6px) / 3);
+  width: calc((100% - 6px) / var(--lab-switch-count, 4));
   border-radius: 8px;
   background: #ffffff;
   box-shadow: 0 1px 2px rgba(31, 32, 34, 0.08), 0 0 0 1px rgba(31, 32, 34, 0.04);
   transform: translateX(calc(var(--lab-switch-index, 0) * 100%));
   transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
   pointer-events: none;
 }
 
@@ -91,6 +92,8 @@
   position: relative;
   z-index: 1;
   min-height: 44px;
+  min-width: 0;
+  padding: 2px 4px;
   -webkit-tap-highlight-color: transparent;
   border-radius: 8px;
   display: flex;
@@ -107,16 +110,18 @@
 }
 
 .lab-switch-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
 .lab-switch-en {
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  letter-spacing: 0.03em;
   line-height: 1.2;
   opacity: 0.8;
+  white-space: nowrap;
 }
 
 .lab-switch-btn.is-active {
@@ -221,6 +226,7 @@
     transform var(--lab-dur-base) var(--lab-ease-spring),
     opacity var(--lab-dur-base) var(--lab-ease),
     background-color var(--lab-dur-base) var(--lab-ease),
+    border-radius var(--lab-dur-base) var(--lab-ease-spring),
     color var(--lab-dur-base) var(--lab-ease);
 }
 
@@ -241,7 +247,7 @@
 .lab-hero {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .lab-hero-meta {
@@ -258,7 +264,7 @@
   font-family: var(--lab-font-num);
   font-size: var(--lab-size-caption);
   font-weight: 500;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--lab-text-2);
 }
@@ -311,9 +317,10 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   font-size: var(--lab-size-meta);
   font-weight: var(--lab-weight-strong);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
 }
 
 /* ---------- Entries ---------- */
@@ -344,7 +351,7 @@
 .lab-entry-text {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -642,6 +649,7 @@
   width: calc((100% - 2 * var(--lab-nav-pad)) / 4);
   transform: translateX(calc(var(--lab-nav-index, 0) * 100%));
   transition: transform var(--lab-dur-slow) var(--lab-ease-spring);
+  will-change: transform;
   pointer-events: none;
 }
 
@@ -689,163 +697,208 @@
    构图特征层（trait）：按 data-* 切换，与主题名无关
    ===================================================================== */
 
-/* ===== hero = masthead：报头式，墨线分隔，等宽日期 ===== */
-.lab-mockup[data-hero="masthead"] .lab-hero {
-  gap: 14px;
+/* ===== hero = ios-large：紧凑顶距，品牌与日期同行 + 大标题 ===== */
+.lab-mockup[data-hero="ios-large"] .lab-hero {
+  gap: 6px;
+  padding: 0 2px;
 }
 
-.lab-mockup[data-hero="masthead"] .lab-hero-meta {
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--lab-line-strong);
-  font-family: var(--lab-font-num);
-  font-size: var(--lab-size-caption);
-  letter-spacing: 0.04em;
-  color: var(--lab-text-2);
+.lab-mockup[data-hero="ios-large"] .lab-hero-meta {
+  font-size: var(--lab-size-meta);
+  color: var(--lab-text-3);
 }
 
-.lab-mockup[data-hero="masthead"] .lab-hero-brand {
-  color: var(--lab-text);
+.lab-mockup[data-hero="ios-large"] .lab-hero-brand {
   font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--lab-text-3);
 }
 
-/* ===== hero = editorial：品牌与日期纵排，大号宋体问候 ===== */
+/* ===== hero = m3-expressive：品牌带浅鼠尾草胶囊标签 + 右侧日期 ===== */
+.lab-mockup[data-hero="m3-expressive"] .lab-hero {
+  gap: 10px;
+}
+
+.lab-mockup[data-hero="m3-expressive"] .lab-hero-brand {
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: var(--lab-surface-2);
+  color: var(--lab-accent);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+/* ===== hero = editorial：品牌与日期纵排小字 + 宋体问候 ===== */
 .lab-mockup[data-hero="editorial"] .lab-hero {
-  gap: 20px;
+  gap: 14px;
 }
 
 .lab-mockup[data-hero="editorial"] .lab-hero-meta {
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
+  gap: 4px;
 }
 
 .lab-mockup[data-hero="editorial"] .lab-hero-brand {
-  font-family: var(--lab-font-sans);
-  letter-spacing: 0.32em;
+  letter-spacing: 0.24em;
   color: var(--lab-accent);
 }
 
-/* ===== hero = compact ===== */
-.lab-mockup[data-hero="compact"] .lab-hero {
-  gap: 6px;
-  padding: 4px 4px 0;
+/* ===== hero = viewing-area：One UI 招牌顶部大留白，区分视觉区与操作区 ===== */
+.lab-mockup[data-hero="viewing-area"] .lab-hero {
+  gap: 8px;
+  padding: 16px 8px 12px;
 }
 
-.lab-mockup[data-hero="compact"] .lab-hero-brand {
-  font-family: var(--lab-font-sans);
-  letter-spacing: 0.2em;
-  color: var(--lab-accent);
+.lab-mockup[data-hero="viewing-area"] .lab-hero-brand {
+  letter-spacing: 0.14em;
+  color: var(--lab-text-3);
 }
 
-/* ===== search = field：直角输入框 + 墨色整块操作键 ===== */
-.lab-mockup[data-search="field"] .lab-search {
-  align-items: stretch;
-  padding-left: 14px;
-  background: var(--lab-surface);
-  border: 1px solid var(--lab-line-strong);
+/* ===== search = recessed：iOS 凹陷浅灰底 + 右侧纯文字强调色操作 ===== */
+.lab-mockup[data-search="recessed"] .lab-search {
+  padding: 0 6px 0 14px;
+  background: var(--lab-surface-3);
   border-radius: var(--lab-r-control);
 }
 
-.lab-mockup[data-search="field"] .lab-search-icon,
-.lab-mockup[data-search="field"] .lab-search-placeholder {
-  align-self: center;
+.lab-mockup[data-search="recessed"] .lab-search-icon {
+  color: var(--lab-text-3);
 }
 
-.lab-mockup[data-search="field"] .lab-search-icon {
-  color: var(--lab-text);
+.lab-mockup[data-search="recessed"] .lab-search-action {
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--lab-accent);
+  font-weight: 500;
 }
 
-.lab-mockup[data-search="field"] .lab-search-action {
-  padding: 0 18px;
-  background: var(--lab-line-strong);
-  color: var(--lab-surface);
-  letter-spacing: 0.12em;
-}
-
-.lab-mockup[data-search="field"] .lab-search:active {
+.lab-mockup[data-search="recessed"] .lab-search:active {
   background: var(--lab-surface-2);
 }
 
-/* ===== search = underline：无框，只有一条底线 ===== */
-.lab-mockup[data-search="underline"] .lab-search {
-  padding: 0;
-  border-bottom: 1px solid var(--lab-line-strong);
-}
-
-.lab-mockup[data-search="underline"] .lab-search-action {
-  min-height: 44px;
-  padding-left: 12px;
-  font-weight: 500;
-  color: var(--lab-accent);
-}
-
-/* ===== search = capsule：实体胶囊 + 黄铜按键 ===== */
-.lab-mockup[data-search="capsule"] .lab-search {
+/* ===== search = tonal-pill：M3 鼠尾草全胶囊 + 深森绿实心胶囊按键 ===== */
+.lab-mockup[data-search="tonal-pill"] .lab-search {
   padding: 0 6px 0 18px;
-  background: var(--lab-surface-sheen), var(--lab-surface);
+  background: var(--lab-surface-2);
+  border-radius: var(--lab-r-control);
+}
+
+.lab-mockup[data-search="tonal-pill"] .lab-search-action {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 9999px;
+  background: var(--lab-accent);
+  color: var(--lab-accent-ink);
+}
+
+.lab-mockup[data-search="tonal-pill"] .lab-search:active {
+  background: var(--lab-surface-3);
+}
+
+/* ===== search = composer：Claude 暖白细框撰写区 + 陶土红圆角按键 ===== */
+.lab-mockup[data-search="composer"] .lab-search {
+  padding: 0 7px 0 16px;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-line-strong);
+  border-radius: var(--lab-r-control);
+  box-shadow: var(--lab-shadow-dock);
+}
+
+.lab-mockup[data-search="composer"] .lab-search-action {
+  height: 44px;
+  padding: 0 15px;
+  border-radius: 12px;
+  background: var(--lab-accent);
+  color: var(--lab-accent-ink);
+}
+
+.lab-mockup[data-search="composer"] .lab-search:active {
+  background: var(--lab-surface-2);
+}
+
+/* ===== search = elevated-pill：One UI 纯白微影胶囊 + 浅钴蓝胶囊按键 ===== */
+.lab-mockup[data-search="elevated-pill"] .lab-search {
+  padding: 0 6px 0 18px;
+  background: var(--lab-surface);
   border-radius: var(--lab-r-control);
   box-shadow: var(--lab-shadow-surface);
 }
 
-.lab-mockup[data-search="capsule"] .lab-search-action {
-  height: 44px;
+.lab-mockup[data-search="elevated-pill"] .lab-search-action {
+  height: 40px;
   padding: 0 16px;
-  border-radius: calc(var(--lab-r-control) - 6px);
-  background: var(--lab-accent);
-  color: var(--lab-accent-ink);
-  letter-spacing: 0.04em;
+  border-radius: 9999px;
+  background: var(--lab-accent-soft);
+  color: var(--lab-accent);
 }
 
-.lab-mockup[data-search="capsule"] .lab-search:active {
-  background-color: var(--lab-surface-2);
-}
-
-/* ===== entries = table：三栏表格，发丝内线 + 墨色外框 ===== */
-.lab-mockup[data-entries="table"] .lab-entries-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--lab-line);
-  border: 1px solid var(--lab-line-strong);
-}
-
-.lab-mockup[data-entries="table"] .lab-entry {
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 20px;
-  min-height: 104px;
-  padding: 14px 12px 12px;
-  background: var(--lab-surface);
-}
-
-.lab-mockup[data-entries="table"] .lab-entry:active {
+.lab-mockup[data-search="elevated-pill"] .lab-search:active {
   background: var(--lab-surface-2);
 }
 
-.lab-mockup[data-entries="table"] .lab-entry-meta {
-  font-family: var(--lab-font-num);
-  font-size: var(--lab-size-caption);
-  letter-spacing: 0.02em;
+/* ===== entries = widget-tiles：iOS 3列白卡 + 左上实色圆形图标 ===== */
+.lab-mockup[data-entries="widget-tiles"] .lab-entries-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
 }
 
-/* ===== entries = index：目录式竖排，无图标底座 ===== */
-.lab-mockup[data-entries="index"] .lab-entries-grid {
-  grid-template-columns: 1fr;
-  border-top: 1px solid var(--lab-line);
+.lab-mockup[data-entries="widget-tiles"] .lab-entry {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 98px;
+  padding: 12px;
+  background: var(--lab-surface);
+  border-radius: var(--lab-r-surface);
+  box-shadow: var(--lab-shadow-surface);
 }
 
-.lab-mockup[data-entries="index"] .lab-entry {
+.lab-mockup[data-entries="widget-tiles"] .lab-entry:active {
+  background: var(--lab-surface-2);
+}
+
+.lab-mockup[data-entries="widget-tiles"] .lab-entry-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--lab-entry-tone-soft);
+  color: #ffffff;
+}
+
+.lab-mockup[data-entries="widget-tiles"] .lab-entry-badge {
+  background: #ff3b30;
+  color: #ffffff;
+}
+
+/* ===== entries = expressive-bento：M3 2列拼贴，日程通栏，无框低饱和色调底 ===== */
+.lab-mockup[data-entries="expressive-bento"] .lab-entries-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.lab-mockup[data-entries="expressive-bento"] .lab-entry {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 112px;
+  padding: 16px;
+  background: var(--lab-entry-tone-soft);
+  border-radius: var(--lab-r-surface);
+}
+
+.lab-mockup[data-entries="expressive-bento"] .lab-entry:first-child {
+  grid-column: span 2;
+  flex-direction: row;
   align-items: center;
-  gap: 16px;
-  min-height: 60px;
-  border-bottom: 1px solid var(--lab-line);
+  justify-content: flex-start;
+  min-height: 76px;
+  gap: 14px;
 }
 
-.lab-mockup[data-entries="index"] .lab-entry-icon {
-  width: 20px;
-}
-
-.lab-mockup[data-entries="index"] .lab-entry-text {
+.lab-mockup[data-entries="expressive-bento"] .lab-entry:first-child .lab-entry-text {
   flex: 1;
   flex-direction: row;
   align-items: baseline;
@@ -853,178 +906,231 @@
   gap: 12px;
 }
 
-.lab-mockup[data-entries="index"] .lab-entry-badge {
-  align-self: flex-start;
-  min-width: 0;
-  height: auto;
-  padding: 0;
-  margin-top: -2px;
-  background: transparent;
-  color: var(--lab-accent);
-  font-size: 12px;
-  font-weight: 500;
+.lab-mockup[data-entries="expressive-bento"] .lab-entry-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.72);
 }
 
-.lab-mockup[data-entries="index"] .lab-entry:active .lab-entry-title {
-  color: var(--lab-accent);
+.lab-mockup[data-entries="expressive-bento"] .lab-entry-badge {
+  background: var(--lab-entry-tone);
+  color: #ffffff;
 }
 
-/* ===== entries = bento：主入口竖向大块 + 两个横向小块 ===== */
-.lab-mockup[data-entries="bento"] .lab-entries-grid {
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  grid-auto-rows: minmax(76px, auto);
-  gap: 10px;
-}
-
-.lab-mockup[data-entries="bento"] .lab-entry {
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-  background: var(--lab-surface-sheen), var(--lab-surface);
+/* ===== entries = editorial-list：Claude 1列暖白细框卡片 + 内缩发丝线 ===== */
+.lab-mockup[data-entries="editorial-list"] .lab-entries-grid {
+  grid-template-columns: 1fr;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-line);
   border-radius: var(--lab-r-surface);
   box-shadow: var(--lab-shadow-surface);
+  overflow: hidden;
 }
 
-.lab-mockup[data-entries="bento"] .lab-entry:first-child {
-  grid-row: span 2;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 16px;
-}
-
-.lab-mockup[data-entries="bento"] .lab-entry:active {
-  background-color: var(--lab-surface-2);
-}
-
-.lab-mockup[data-entries="bento"] .lab-entry-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--lab-entry-tone-soft);
-}
-
-.lab-mockup[data-entries="bento"] .lab-entry:first-child .lab-entry-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-}
-
-.lab-mockup[data-entries="bento"] .lab-entry:first-child .lab-entry-title {
-  font-size: 19px;
-}
-
-/* ===== heading = indexed：编号 + 墨线 ===== */
-.lab-mockup[data-heading="indexed"] .lab-scroll {
-  counter-reset: lab-section;
-}
-
-.lab-mockup[data-heading="indexed"] .lab-section {
-  counter-increment: lab-section;
-}
-
-.lab-mockup[data-heading="indexed"] .lab-section-head {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--lab-line-strong);
-}
-
-.lab-mockup[data-heading="indexed"] .lab-section-title::before {
-  content: counter(lab-section, decimal-leading-zero) '  ';
-  white-space: pre;
-  font-family: var(--lab-font-num);
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: var(--lab-accent);
-}
-
-.lab-mockup[data-heading="indexed"] .lab-section-meta {
-  font-family: var(--lab-font-num);
-  font-size: var(--lab-size-caption);
-}
-
-/* ===== heading = serif：宋体标题，左侧一枚短墨点 ===== */
-.lab-mockup[data-heading="serif"] .lab-section-title {
-  display: flex;
+.lab-mockup[data-entries="editorial-list"] .lab-entry {
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 16px;
 }
 
-.lab-mockup[data-heading="serif"] .lab-section-title::before {
+.lab-mockup[data-entries="editorial-list"] .lab-entry::after {
   content: '';
-  width: 14px;
+  position: absolute;
+  left: 62px;
+  right: 16px;
+  bottom: 0;
   height: 1px;
-  background: var(--lab-accent);
+  background: var(--lab-line);
 }
 
-/* ===== heading = plain ===== */
-.lab-mockup[data-heading="plain"] .lab-section-head {
-  padding: 0 4px;
+.lab-mockup[data-entries="editorial-list"] .lab-entry:last-child::after {
+  display: none;
 }
 
-/* ===== focus = ledger：时间列 · 事项 · 标签，表格行 ===== */
-.lab-mockup[data-focus="ledger"] .lab-focus-row {
-  display: grid;
-  grid-template-columns: 20px 44px minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--lab-line);
-}
-
-.lab-mockup[data-focus="ledger"] .lab-focus-content {
-  display: contents;
-}
-
-.lab-mockup[data-focus="ledger"] .lab-focus-check { grid-column: 1; grid-row: 1; }
-.lab-mockup[data-focus="ledger"] .lab-focus-time { grid-column: 2; grid-row: 1; color: var(--lab-text-2); }
-.lab-mockup[data-focus="ledger"] .lab-focus-title { grid-column: 3; grid-row: 1; }
-.lab-mockup[data-focus="ledger"] .lab-focus-tag {
-  grid-column: 4;
-  grid-row: 1;
-  padding: 2px 6px;
-  border: 1px solid var(--lab-line);
-  letter-spacing: 0.04em;
-}
-
-.lab-mockup[data-focus="ledger"] .lab-focus-row:active {
+.lab-mockup[data-entries="editorial-list"] .lab-entry:active {
   background: var(--lab-surface-2);
 }
 
-/* ===== focus = airy：上下发丝线，无标签底，纯文字 ===== */
-.lab-mockup[data-focus="airy"] .lab-focus-list {
-  border-top: 1px solid var(--lab-line);
+.lab-mockup[data-entries="editorial-list"] .lab-entry-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--lab-entry-tone-soft);
 }
 
-.lab-mockup[data-focus="airy"] .lab-focus-row {
-  gap: 16px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--lab-line);
+.lab-mockup[data-entries="editorial-list"] .lab-entry-text {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.lab-mockup[data-focus="airy"] .lab-focus-check {
-  border-width: 1px;
-}
-
-.lab-mockup[data-focus="airy"] .lab-focus-tag {
-  color: var(--lab-text-3);
-  letter-spacing: 0.08em;
-}
-
-/* ===== focus = panel：单层面板，内部只用内缩分隔线；按压高亮铺满整行 ===== */
-.lab-mockup[data-focus="panel"] .lab-focus-list {
-  padding: 4px 0;
-  overflow: hidden;
-  background: var(--lab-surface-sheen), var(--lab-surface);
+/* ===== entries = unified-dock：One UI 3列合一 26px 大圆角白卡 + 44px 淡彩方圆标 ===== */
+.lab-mockup[data-entries="unified-dock"] .lab-entries-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 12px 6px;
+  background: var(--lab-surface);
   border-radius: var(--lab-r-surface);
   box-shadow: var(--lab-shadow-surface);
 }
 
-.lab-mockup[data-focus="panel"] .lab-focus-row {
+.lab-mockup[data-entries="unified-dock"] .lab-entry {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  min-height: 92px;
+  padding: 8px 4px;
+  border-radius: 18px;
+}
+
+.lab-mockup[data-entries="unified-dock"] .lab-entry:active {
+  background: var(--lab-surface-2);
+}
+
+.lab-mockup[data-entries="unified-dock"] .lab-entry-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  background: var(--lab-entry-tone-soft);
+}
+
+.lab-mockup[data-entries="unified-dock"] .lab-entry-text {
+  align-items: center;
+  width: 100%;
+}
+
+.lab-mockup[data-entries="unified-dock"] .lab-entry-title-row {
+  justify-content: center;
+}
+
+/* ===== heading = group-title：iOS 分组标题 ===== */
+.lab-mockup[data-heading="group-title"] .lab-section-head {
+  padding: 0 4px;
+}
+
+/* ===== heading = tonal-head：M3 右侧胶囊计数 ===== */
+.lab-mockup[data-heading="tonal-head"] .lab-section-head {
+  padding: 0 4px;
+}
+
+.lab-mockup[data-heading="tonal-head"] .lab-section-meta {
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: var(--lab-surface-2);
+  color: var(--lab-text-2);
+}
+
+/* ===== heading = serif-head：Claude 宋体标题，无多余装饰 ===== */
+.lab-mockup[data-heading="serif-head"] .lab-section-head {
+  padding: 0 2px;
+}
+
+/* ===== heading = inset-label：One UI 内缩次要标签 ===== */
+.lab-mockup[data-heading="inset-label"] .lab-section-head {
+  padding: 0 12px;
+}
+
+.lab-mockup[data-heading="inset-label"] .lab-section-title {
+  color: var(--lab-text-2);
+}
+
+/* ===== focus = inset-grouped：iOS 单纯白卡 + 22px 圆形勾选 + left 52px 内缩分隔线 ===== */
+.lab-mockup[data-focus="inset-grouped"] .lab-focus-list {
+  background: var(--lab-surface);
+  border-radius: var(--lab-r-surface);
+  box-shadow: var(--lab-shadow-surface);
+  overflow: hidden;
+}
+
+.lab-mockup[data-focus="inset-grouped"] .lab-focus-row {
   position: relative;
   padding: 10px 16px;
 }
 
-.lab-mockup[data-focus="panel"] .lab-focus-row::after {
+.lab-mockup[data-focus="inset-grouped"] .lab-focus-row::after {
+  content: '';
+  position: absolute;
+  left: 52px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--lab-line);
+}
+
+.lab-mockup[data-focus="inset-grouped"] .lab-focus-row:last-child::after {
+  display: none;
+}
+
+.lab-mockup[data-focus="inset-grouped"] .lab-focus-row:active {
+  background: var(--lab-surface-2);
+}
+
+.lab-mockup[data-focus="inset-grouped"] .lab-focus-check {
+  width: 22px;
+  height: 22px;
+}
+
+.lab-mockup[data-focus="inset-grouped"] .lab-focus-tag {
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--lab-surface-3);
+  color: var(--lab-text-2);
+}
+
+/* ===== focus = segmented-cards：M3 分段圆角列表，按下圆角顺滑变形 ===== */
+.lab-mockup[data-focus="segmented-cards"] .lab-focus-list {
+  gap: 3px;
+}
+
+.lab-mockup[data-focus="segmented-cards"] .lab-focus-row {
+  padding: 10px 16px;
+  background: var(--lab-surface);
+  border-radius: 6px;
+}
+
+.lab-mockup[data-focus="segmented-cards"] .lab-focus-row:first-child {
+  border-top-left-radius: var(--lab-r-surface);
+  border-top-right-radius: var(--lab-r-surface);
+}
+
+.lab-mockup[data-focus="segmented-cards"] .lab-focus-row:last-child {
+  border-bottom-left-radius: var(--lab-r-surface);
+  border-bottom-right-radius: var(--lab-r-surface);
+}
+
+.lab-mockup[data-focus="segmented-cards"] .lab-focus-row:active {
+  border-radius: 14px;
+  transform: scale(0.985);
+  background: var(--lab-surface-2);
+}
+
+.lab-mockup[data-focus="segmented-cards"] .lab-focus-tag {
+  padding: 3px 10px;
+  border-radius: var(--lab-r-chip);
+  background: var(--lab-surface-2);
+  color: var(--lab-text-2);
+}
+
+/* ===== focus = bordered-sheet：Claude 暖白细框列表 + 暖沙色 8px 标签 ===== */
+.lab-mockup[data-focus="bordered-sheet"] .lab-focus-list {
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-line);
+  border-radius: var(--lab-r-surface);
+  box-shadow: var(--lab-shadow-surface);
+  overflow: hidden;
+}
+
+.lab-mockup[data-focus="bordered-sheet"] .lab-focus-row {
+  position: relative;
+  padding: 10px 16px;
+}
+
+.lab-mockup[data-focus="bordered-sheet"] .lab-focus-row::after {
   content: '';
   position: absolute;
   left: 48px;
@@ -1034,176 +1140,288 @@
   background: var(--lab-line);
 }
 
-.lab-mockup[data-focus="panel"] .lab-focus-row:last-child::after {
+.lab-mockup[data-focus="bordered-sheet"] .lab-focus-row:last-child::after {
   display: none;
 }
 
-.lab-mockup[data-focus="panel"] .lab-focus-row:active {
-  background-color: var(--lab-surface-2);
+.lab-mockup[data-focus="bordered-sheet"] .lab-focus-row:active {
+  background: var(--lab-surface-2);
 }
 
-.lab-mockup[data-focus="panel"] .lab-focus-tag {
-  padding: 3px 10px;
+.lab-mockup[data-focus="bordered-sheet"] .lab-focus-tag {
+  padding: 3px 9px;
   border-radius: var(--lab-r-chip);
-  background: var(--lab-surface-3);
+  background: var(--lab-surface-2);
   color: var(--lab-text-2);
 }
 
-/* ===== inspiration = ruled：粗墨竖线引文 + 发丝线分隔故事 ===== */
-.lab-mockup[data-inspiration="ruled"] .lab-quote-stack {
-  gap: 0;
-}
-
-.lab-mockup[data-inspiration="ruled"] .lab-quote {
-  padding: 16px 16px 16px 14px;
+/* ===== focus = squircle-card：One UI 26px 大圆角整块 + 60px 拇指行高 ===== */
+.lab-mockup[data-focus="squircle-card"] .lab-focus-list {
+  padding: 4px 0;
   background: var(--lab-surface);
-  border-left: 3px solid var(--lab-line-strong);
+  border-radius: var(--lab-r-surface);
+  box-shadow: var(--lab-shadow-surface);
+  overflow: hidden;
 }
 
-.lab-mockup[data-inspiration="ruled"] .lab-quote-kicker,
-.lab-mockup[data-inspiration="ruled"] .lab-quote-source {
-  font-family: var(--lab-font-num);
+.lab-mockup[data-focus="squircle-card"] .lab-focus-row {
+  position: relative;
+  padding: 10px 18px;
 }
 
-.lab-mockup[data-inspiration="ruled"] .lab-story {
-  padding: 16px 0 0;
+.lab-mockup[data-focus="squircle-card"] .lab-focus-row::after {
+  content: '';
+  position: absolute;
+  left: 56px;
+  right: 18px;
+  bottom: 0;
+  height: 1px;
+  background: var(--lab-line);
 }
 
-.lab-mockup[data-inspiration="ruled"] .lab-story-toggle {
-  color: var(--lab-text);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-color: var(--lab-accent);
+.lab-mockup[data-focus="squircle-card"] .lab-focus-row:last-child::after {
+  display: none;
 }
 
-/* ===== inspiration = epigraph：题记式，大号宋体引文，无框 ===== */
-.lab-mockup[data-inspiration="epigraph"] .lab-quote-stack {
-  gap: 28px;
+.lab-mockup[data-focus="squircle-card"] .lab-focus-row:active {
+  background: var(--lab-surface-2);
 }
 
-.lab-mockup[data-inspiration="epigraph"] .lab-quote {
-  gap: 14px;
-  padding-top: 4px;
+.lab-mockup[data-focus="squircle-card"] .lab-focus-check {
+  width: 22px;
+  height: 22px;
 }
 
-.lab-mockup[data-inspiration="epigraph"] .lab-quote-source {
-  align-self: flex-end;
+.lab-mockup[data-focus="squircle-card"] .lab-focus-tag {
+  padding: 3px 10px;
+  border-radius: var(--lab-r-chip);
+  background: var(--lab-surface-2);
+  color: var(--lab-text-2);
 }
 
-.lab-mockup[data-inspiration="epigraph"] .lab-story {
-  padding-top: 24px;
-  border-top: 1px solid var(--lab-line);
-}
-
-/* ===== inspiration = tiles：两块同级瓦片，引文用宋体 ===== */
-.lab-mockup[data-inspiration="tiles"] .lab-quote,
-.lab-mockup[data-inspiration="tiles"] .lab-story {
-  padding: 18px;
-  background: var(--lab-surface-sheen), var(--lab-surface);
+/* ===== inspiration = split-cards：iOS 两张独立纯白卡 + 金句暖橙左竖条 ===== */
+.lab-mockup[data-inspiration="split-cards"] .lab-quote,
+.lab-mockup[data-inspiration="split-cards"] .lab-story {
+  padding: 16px;
+  background: var(--lab-surface);
   border-radius: var(--lab-r-surface);
   box-shadow: var(--lab-shadow-surface);
 }
 
-.lab-mockup[data-inspiration="tiles"] .lab-quote {
-  background: var(--lab-surface-sheen), var(--lab-surface-2);
+.lab-mockup[data-inspiration="split-cards"] .lab-quote {
+  position: relative;
+  padding-left: 28px;
 }
 
-.lab-mockup[data-inspiration="tiles"] .lab-quote-kicker {
+.lab-mockup[data-inspiration="split-cards"] .lab-quote::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  bottom: 16px;
+  width: 3px;
+  border-radius: 9999px;
+  background: #ff9500;
+}
+
+/* ===== inspiration = tonal-duo：M3 无框无影双色调卡片 ===== */
+.lab-mockup[data-inspiration="tonal-duo"] .lab-quote,
+.lab-mockup[data-inspiration="tonal-duo"] .lab-story {
+  padding: 18px;
+  border-radius: var(--lab-r-surface);
+}
+
+.lab-mockup[data-inspiration="tonal-duo"] .lab-quote {
+  background: #f3eae0;
+}
+
+.lab-mockup[data-inspiration="tonal-duo"] .lab-story {
+  background: var(--lab-surface-2);
+}
+
+.lab-mockup[data-inspiration="tonal-duo"] .lab-story-toggle {
+  margin: 0;
+  padding: 0 14px;
+  border-radius: 9999px;
+  background: var(--lab-surface);
+}
+
+/* ===== inspiration = artifact-pair：Claude 暖沙引文带 2px 陶土竖线 + 暖白细框故事卡 ===== */
+.lab-mockup[data-inspiration="artifact-pair"] .lab-quote {
+  position: relative;
+  padding: 16px 18px 16px 26px;
+  background: var(--lab-surface-2);
+  border-radius: var(--lab-r-surface);
+}
+
+.lab-mockup[data-inspiration="artifact-pair"] .lab-quote::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  bottom: 16px;
+  width: 2px;
+  border-radius: 9999px;
+  background: var(--lab-accent);
+}
+
+.lab-mockup[data-inspiration="artifact-pair"] .lab-story {
+  padding: 18px;
+  background: var(--lab-surface);
+  border: 1px solid var(--lab-line);
+  border-radius: var(--lab-r-surface);
+  box-shadow: var(--lab-shadow-surface);
+}
+
+/* ===== inspiration = unified-card：One UI 合一 26px 大圆角白卡，内部内缩分隔 ===== */
+.lab-mockup[data-inspiration="unified-card"] .lab-quote-stack {
+  gap: 0;
+  background: var(--lab-surface);
+  border-radius: var(--lab-r-surface);
+  box-shadow: var(--lab-shadow-surface);
+  overflow: hidden;
+}
+
+.lab-mockup[data-inspiration="unified-card"] .lab-quote,
+.lab-mockup[data-inspiration="unified-card"] .lab-story {
+  position: relative;
+  padding: 18px 20px;
+}
+
+.lab-mockup[data-inspiration="unified-card"] .lab-story::before {
+  content: '';
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: 0;
+  height: 1px;
+  background: var(--lab-line);
+}
+
+/* ===== nav = frosted-bar：iOS 毛玻璃底栏 + 48px 浅蓝柔光滑动胶囊 ===== */
+.lab-mockup[data-nav="frosted-bar"] .lab-bottom-nav {
+  background-color: var(--lab-nav-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-top: 0.5px solid var(--lab-line-strong);
+}
+
+.lab-mockup[data-nav="frosted-bar"] .lab-nav-indicator::before {
+  top: 5px;
+  left: 6px;
+  right: 6px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--lab-accent-soft);
+}
+
+.lab-mockup[data-nav="frosted-bar"] .lab-nav-item {
+  min-height: 58px;
+  padding: 4px 0;
+}
+
+.lab-mockup[data-nav="frosted-bar"] .lab-nav-item.is-active {
   color: var(--lab-accent);
 }
 
-/* ===== nav = ruled：分栏刻度，信号条在各栏顶部滑动 ===== */
-.lab-mockup[data-nav="ruled"] .lab-bottom-nav {
-  border-top: 1px solid var(--lab-line-strong);
+.lab-mockup[data-nav="frosted-bar"] .lab-nav-item.is-active .lab-nav-label {
+  font-weight: 500;
 }
 
-.lab-mockup[data-nav="ruled"] .lab-nav-indicator::before {
-  top: -1px;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--lab-accent);
+/* ===== nav = tonal-pill-bar：M3 鼠尾草底 + 64x32 浅薄荷胶囊在图标正后方滑动 ===== */
+.lab-mockup[data-nav="tonal-pill-bar"] .lab-bottom-nav {
+  background-color: var(--lab-nav-bg);
 }
 
-.lab-mockup[data-nav="ruled"] .lab-nav-item {
-  min-height: 60px;
-  border-right: 1px solid var(--lab-line);
-}
-
-.lab-mockup[data-nav="ruled"] .lab-nav-item:last-child {
-  border-right: none;
-}
-
-.lab-mockup[data-nav="ruled"] .lab-nav-label {
-  letter-spacing: 0.06em;
-}
-
-/* ===== nav = text：纯文字导航，一枚墨点在文字下方滑动 ===== */
-.lab-mockup[data-nav="text"] .lab-bottom-nav {
-  --lab-nav-pad: 12px;
-  border-top: 1px solid var(--lab-line);
-  padding-left: var(--lab-nav-pad);
-  padding-right: var(--lab-nav-pad);
-}
-
-.lab-mockup[data-nav="text"] .lab-nav-indicator::before {
+.lab-mockup[data-nav="tonal-pill-bar"] .lab-nav-indicator::before {
+  top: 10px;
   left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 11px);
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: 50%;
+  width: 64px;
+  height: 32px;
+  margin-left: -32px;
+  border-radius: 9999px;
+  background: var(--lab-accent-soft);
+}
+
+.lab-mockup[data-nav="tonal-pill-bar"] .lab-nav-item {
+  justify-content: flex-start;
+  min-height: 68px;
+  padding: 10px 0;
+  gap: 4px;
+}
+
+.lab-mockup[data-nav="tonal-pill-bar"] .lab-nav-icon {
+  height: 32px;
+}
+
+.lab-mockup[data-nav="tonal-pill-bar"] .lab-nav-item.is-active {
+  color: var(--lab-tone-1);
+}
+
+.lab-mockup[data-nav="tonal-pill-bar"] .lab-nav-item.is-active .lab-nav-label {
+  font-weight: 600;
+}
+
+/* ===== nav = topline-bar：Claude 暖雪花石膏底 + 28x2 陶土红顶线滑动 ===== */
+.lab-mockup[data-nav="topline-bar"] .lab-bottom-nav {
+  border-top: 1px solid var(--lab-line);
+}
+
+.lab-mockup[data-nav="topline-bar"] .lab-nav-indicator::before {
+  top: -1px;
+  left: 50%;
+  width: 28px;
+  height: 2px;
+  margin-left: -14px;
+  border-radius: 9999px;
   background: var(--lab-accent);
 }
 
-.lab-mockup[data-nav="text"] .lab-nav-icon {
-  display: none;
+.lab-mockup[data-nav="topline-bar"] .lab-nav-item {
+  min-height: 58px;
 }
 
-.lab-mockup[data-nav="text"] .lab-nav-item {
-  min-height: 60px;
-  padding-bottom: 8px;
+.lab-mockup[data-nav="topline-bar"] .lab-nav-item.is-active {
+  color: var(--lab-accent);
 }
 
-.lab-mockup[data-nav="text"] .lab-nav-label {
-  font-size: 14px;
-  letter-spacing: 0.06em;
+.lab-mockup[data-nav="topline-bar"] .lab-nav-item.is-active .lab-nav-label {
+  font-weight: 500;
 }
 
-.lab-mockup[data-nav="text"] .lab-nav-item:active .lab-nav-label {
-  opacity: var(--lab-press-opacity);
-}
-
-/* ===== nav = dock：在文档流内的悬浮坞（不遮挡内容），胶囊底在各项间滑动 ===== */
-.lab-mockup[data-nav="dock"] .lab-bottom-nav {
+/* ===== nav = floating-capsule：One UI 文档流内纯白全胶囊悬浮坞 ===== */
+.lab-mockup[data-nav="floating-capsule"] .lab-bottom-nav {
   --lab-nav-pad: 6px;
-  margin: 0 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  margin: 6px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   padding: var(--lab-nav-pad);
-  background-color: var(--lab-surface-3);
-  background-image: var(--lab-surface-sheen), var(--lab-grain);
-  background-size: auto, 200px 200px;
-  border-radius: 24px;
+  background-color: var(--lab-surface);
+  border-radius: 9999px;
   box-shadow: var(--lab-shadow-dock);
 }
 
-.lab-mockup[data-nav="dock"] .lab-nav-indicator {
+.lab-mockup[data-nav="floating-capsule"] .lab-nav-indicator {
   top: var(--lab-nav-pad);
   bottom: var(--lab-nav-pad);
 }
 
-.lab-mockup[data-nav="dock"] .lab-nav-indicator::before {
+.lab-mockup[data-nav="floating-capsule"] .lab-nav-indicator::before {
   inset: 0 2px;
-  border-radius: 18px;
+  border-radius: 9999px;
   background: var(--lab-accent-soft);
 }
 
-.lab-mockup[data-nav="dock"] .lab-nav-item {
+.lab-mockup[data-nav="floating-capsule"] .lab-nav-item {
   min-height: 52px;
   gap: 3px;
+  border-radius: 9999px;
 }
 
-.lab-mockup[data-nav="dock"] .lab-nav-item.is-active {
+.lab-mockup[data-nav="floating-capsule"] .lab-nav-item.is-active {
   color: var(--lab-accent);
+}
+
+.lab-mockup[data-nav="floating-capsule"] .lab-nav-item.is-active .lab-nav-label {
+  font-weight: 600;
 }
 
 /* =====================================================================

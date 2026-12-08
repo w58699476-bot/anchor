@@ -94,7 +94,7 @@ function CheckMark({ size }: { size: number }) {
 }
 
 export function StyleLabPage({ onBack }: { onBack: () => void }) {
-  const [variant, setVariant] = useState<StyleLabVariant>('ledger')
+  const [variant, setVariant] = useState<StyleLabVariant>('apple')
   const [doneIds, setDoneIds] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(MOCK_FOCUS_ITEMS.map((item) => [item.id, item.initialDone])),
   )
@@ -157,7 +157,12 @@ export function StyleLabPage({ onBack }: { onBack: () => void }) {
           className="lab-switcher"
           role="tablist"
           aria-label="界面风格切换"
-          style={{ '--lab-switch-index': variantIndex } as React.CSSProperties}
+          style={
+            {
+              '--lab-switch-count': STYLE_LAB_VARIANT_ORDER.length,
+              '--lab-switch-index': variantIndex,
+            } as React.CSSProperties
+          }
         >
           <span className="lab-switch-indicator" aria-hidden="true" />
           {STYLE_LAB_VARIANT_ORDER.map((id) => {

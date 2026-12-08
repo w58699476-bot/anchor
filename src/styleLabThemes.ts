@@ -11,25 +11,25 @@ import type React from 'react'
  *    以后推广到全应用时，只需把同一套 token 名与 trait 名用到其他页面即可。
  */
 
-export type StyleLabVariant = 'ledger' | 'paper' | 'basalt'
+export type StyleLabVariant = 'apple' | 'google' | 'claude' | 'samsung'
 
-export const STYLE_LAB_VARIANT_ORDER: StyleLabVariant[] = ['ledger', 'paper', 'basalt']
+export const STYLE_LAB_VARIANT_ORDER: StyleLabVariant[] = ['apple', 'google', 'claude', 'samsung']
 
 export interface StyleLabLayout {
-  /** 页首：masthead 报头横线 / editorial 杂志式大标题 / compact 紧凑 */
-  hero: 'masthead' | 'editorial' | 'compact'
-  /** 搜索：field 直角输入框 / underline 下划线 / capsule 实体胶囊 */
-  search: 'field' | 'underline' | 'capsule'
-  /** 三入口：table 三栏表格 / index 目录式列表 / bento 拼贴 */
-  entries: 'table' | 'index' | 'bento'
-  /** 今日重点：ledger 时间轴表格 / airy 留白列表 / panel 单层面板 */
-  focus: 'ledger' | 'airy' | 'panel'
-  /** 每日灵感：ruled 线框引文 / epigraph 题记 / tiles 双瓦片 */
-  inspiration: 'ruled' | 'epigraph' | 'tiles'
-  /** 底部导航：ruled 分栏刻度 / text 纯文字 / dock 悬浮坞 */
-  nav: 'ruled' | 'text' | 'dock'
-  /** 区块标题：indexed 编号 / serif 宋体 / plain 无装饰 */
-  heading: 'indexed' | 'serif' | 'plain'
+  /** 页首：ios-large 紧凑大标题 / m3-expressive 胶囊标识 / editorial 编辑纵排 / viewing-area 视觉留白区 */
+  hero: 'ios-large' | 'm3-expressive' | 'editorial' | 'viewing-area'
+  /** 搜索：recessed 凹陷浅底 / tonal-pill 色调胶囊 / composer 安静撰写框 / elevated-pill 微影胶囊 */
+  search: 'recessed' | 'tonal-pill' | 'composer' | 'elevated-pill'
+  /** 三入口：widget-tiles 实色圆标磁贴 / expressive-bento 色调拼贴 / editorial-list 目录表单 / unified-dock 合一圆角坞 */
+  entries: 'widget-tiles' | 'expressive-bento' | 'editorial-list' | 'unified-dock'
+  /** 今日重点：inset-grouped 内缩分组 / segmented-cards M3 分段圆角 / bordered-sheet 细框纸页 / squircle-card 大圆角整块 */
+  focus: 'inset-grouped' | 'segmented-cards' | 'bordered-sheet' | 'squircle-card'
+  /** 每日灵感：split-cards 分离白卡 / tonal-duo 无框双色调 / artifact-pair 题记与纸页 / unified-card 合一卡片 */
+  inspiration: 'split-cards' | 'tonal-duo' | 'artifact-pair' | 'unified-card'
+  /** 底部导航：frosted-bar 毛玻璃底栏 / tonal-pill-bar 色调胶囊底栏 / topline-bar 顶线滑标底栏 / floating-capsule 悬浮胶囊坞 */
+  nav: 'frosted-bar' | 'tonal-pill-bar' | 'topline-bar' | 'floating-capsule'
+  /** 区块标题：group-title 分组标题 / tonal-head 胶囊计数标题 / serif-head 宋体标题 / inset-label 内缩标签 */
+  heading: 'group-title' | 'tonal-head' | 'serif-head' | 'inset-label'
   /** 区块顺序（CSS order），可调整阅读层级但不增删信息 */
   order: { search: number; entries: number; focus: number; inspiration: number }
 }
@@ -106,7 +106,7 @@ export interface StyleLabTokens {
   shadowDock: string
   /** 表面上的极淡光泽层（CSS background 图层，'none' 表示无） */
   surfaceSheen: string
-  /** 纸纹 / 颗粒噪点（随内容滚动的 background-image） */
+  /** 纸纹 / 颗粒噪点（随内容滚动的 background-image，'none' 表示无） */
   grain: string
 
   // 动效：每套主题有自己的「手感」
@@ -143,11 +143,12 @@ export interface StyleLabTheme {
   icon: StyleLabIconSpec
 }
 
+const IOS_SANS =
+  '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", system-ui, sans-serif'
 const SANS =
   '"PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei", system-ui, sans-serif'
 const SERIF =
   '"Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif'
-const MONO = '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace'
 
 /**
  * 生成纸纹 / 颗粒：单色噪点，alpha = 噪声 × k（平均不透明度约 k/2）。
@@ -165,244 +166,146 @@ function grain(rgb: [number, number, number], k: number): string {
 
 export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
   // ─────────────────────────────────────────────────────────────
-  // 刻度 Ledger：全直角、网格秩序、墨线 + 铁锈红信号
+  // 苹果 iOS：冷灰分组底 · 实色圆标 · 内缩列表 · 毛玻璃底栏
   // ─────────────────────────────────────────────────────────────
-  ledger: {
-    id: 'ledger',
-    label: '刻度',
-    enName: 'Ledger',
-    principle: '全直角网格 · 墨线定结构 · 等宽数字 · 铁锈红只做信号',
+  apple: {
+    id: 'apple',
+    label: '苹果',
+    enName: 'iOS',
+    principle: '冷灰分组底 · 实色圆标 · 内缩列表 · 毛玻璃底栏',
     layout: {
-      hero: 'masthead',
-      search: 'field',
-      entries: 'table',
-      focus: 'ledger',
-      inspiration: 'ruled',
-      nav: 'ruled',
-      heading: 'indexed',
+      hero: 'ios-large',
+      search: 'recessed',
+      entries: 'widget-tiles',
+      focus: 'inset-grouped',
+      inspiration: 'split-cards',
+      nav: 'frosted-bar',
+      heading: 'group-title',
       order: { search: 1, entries: 2, focus: 3, inspiration: 4 },
     },
     tokens: {
-      bg: '#E8E6E0',
-      surface: '#F3F1EB',
-      surface2: '#DEDBD3',
-      surface3: '#F3F1EB',
-      navBg: '#F3F1EB',
-      line: '#CCC8BE',
-      lineStrong: '#1F2022',
-      text: '#1F2022',
-      text2: '#4C4D50',
-      text3: '#63625C',
-      accent: '#B4441F',
-      accentInk: '#F6F3EC',
-      accentSoft: 'rgba(180, 68, 31, 0.10)',
-      checkFill: '#1F2022',
-      checkInk: '#F3F1EB',
-      tone1: '#1F2022',
-      tone1Soft: 'transparent',
-      tone2: '#1F2022',
-      tone2Soft: 'transparent',
-      tone3: '#1F2022',
-      tone3Soft: 'transparent',
+      bg: '#F2F2F7',
+      surface: '#FFFFFF',
+      surface2: '#E5E5EA',
+      surface3: 'rgba(118, 118, 128, 0.11)',
+      navBg: 'rgba(249, 249, 251, 0.88)',
+      line: 'rgba(60, 60, 67, 0.12)',
+      lineStrong: '#C7C7CC',
+      text: '#1C1C1E',
+      text2: '#48484A',
+      text3: '#636366',
+      accent: '#007AFF',
+      accentInk: '#FFFFFF',
+      accentSoft: 'rgba(0, 122, 255, 0.11)',
+      checkFill: '#007AFF',
+      checkInk: '#FFFFFF',
+      tone1: '#E53935',
+      tone1Soft: '#FF3B30',
+      tone2: '#5856D6',
+      tone2Soft: '#5856D6',
+      tone3: '#EB7B0E',
+      tone3Soft: '#FF9500',
+
+      fontSans: IOS_SANS,
+      fontDisplay: IOS_SANS,
+      fontTitle: IOS_SANS,
+      fontQuote: IOS_SANS,
+      fontNum: IOS_SANS,
+
+      sizeDisplay: '28px',
+      weightDisplay: '600',
+      lhDisplay: '1.25',
+      trackDisplay: '-0.02em',
+      sizeTitle: '17px',
+      weightTitle: '600',
+      trackTitle: '-0.01em',
+      sizeLabel: '14px',
+      weightLabel: '600',
+      sizeBody: '15px',
+      weightBody: '400',
+      sizeMeta: '12px',
+      sizeCaption: '11px',
+      sizeQuote: '16px',
+      lhQuote: '1.72',
+      sizeStoryTitle: '15.5px',
+      weightStrong: '600',
+
+      pageX: '16px',
+      pageTop: '14px',
+      pageBottom: '26px',
+      sectionGap: '22px',
+      stackGap: '10px',
+      rowMin: '54px',
+      searchH: '46px',
+
+      rSurface: '16px',
+      rControl: '12px',
+      rChip: '9999px',
+      rCheck: '9999px',
+
+      shadowSurface: '0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.02)',
+      shadowDock: 'none',
+      surfaceSheen: 'none',
+      grain: 'none',
+
+      durFast: '110ms',
+      durBase: '220ms',
+      durSlow: '380ms',
+      ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
+      easeSpring: 'cubic-bezier(0.32, 0.72, 0, 1)',
+      pressScale: '0.97',
+      pressOpacity: '0.92',
+      riseDistance: '8px',
+      stagger: '32ms',
+    },
+    icon: { entry: 18, search: 17, nav: 21, check: 13, stroke: 1.9 },
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // 谷歌 Material 3：鼠尾草色调层 · 无影无框 · 胶囊搜索 · 分段圆角列表
+  // ─────────────────────────────────────────────────────────────
+  google: {
+    id: 'google',
+    label: '谷歌',
+    enName: 'Material 3',
+    principle: '鼠尾草色调层 · 无影无框 · 胶囊搜索 · M3 分段圆角列表',
+    layout: {
+      hero: 'm3-expressive',
+      search: 'tonal-pill',
+      entries: 'expressive-bento',
+      focus: 'segmented-cards',
+      inspiration: 'tonal-duo',
+      nav: 'tonal-pill-bar',
+      heading: 'tonal-head',
+      order: { search: 1, entries: 2, focus: 3, inspiration: 4 },
+    },
+    tokens: {
+      bg: '#F6FAF6',
+      surface: '#FFFFFF',
+      surface2: '#EBF2EC',
+      surface3: '#E2ECE4',
+      navBg: '#EDF4EE',
+      line: '#D4E0D6',
+      lineStrong: '#6F7B73',
+      text: '#171D19',
+      text2: '#404943',
+      text3: '#535D56',
+      accent: '#1F6A52',
+      accentInk: '#FFFFFF',
+      accentSoft: '#C6EBD7',
+      checkFill: '#1F6A52',
+      checkInk: '#FFFFFF',
+      tone1: '#0D4A36',
+      tone1Soft: '#D1EFE0',
+      tone2: '#234B63',
+      tone2Soft: '#D9E8F2',
+      tone3: '#6E431E',
+      tone3Soft: '#F5E3CE',
 
       fontSans: SANS,
       fontDisplay: SANS,
       fontTitle: SANS,
       fontQuote: SANS,
-      fontNum: MONO,
-
-      sizeDisplay: '22px',
-      weightDisplay: '500',
-      lhDisplay: '1.36',
-      trackDisplay: '0',
-      sizeTitle: '13px',
-      weightTitle: '600',
-      trackTitle: '0.12em',
-      sizeLabel: '15px',
-      weightLabel: '600',
-      sizeBody: '15px',
-      weightBody: '500',
-      sizeMeta: '12px',
-      sizeCaption: '11px',
-      sizeQuote: '16px',
-      lhQuote: '1.72',
-      sizeStoryTitle: '15px',
-      weightStrong: '600',
-
-      pageX: '20px',
-      pageTop: '16px',
-      pageBottom: '32px',
-      sectionGap: '28px',
-      stackGap: '12px',
-      rowMin: '56px',
-      searchH: '52px',
-
-      rSurface: '0px',
-      rControl: '0px',
-      rChip: '0px',
-      rCheck: '0px',
-
-      shadowSurface: 'none',
-      shadowDock: 'none',
-      surfaceSheen: 'none',
-      grain: grain([0.12, 0.12, 0.13], 0.09),
-
-      // 干脆、机械：短时长，无回弹，按下靠底色反转
-      durFast: '90ms',
-      durBase: '160ms',
-      durSlow: '320ms',
-      ease: 'cubic-bezier(0.2, 0, 0, 1)',
-      easeSpring: 'cubic-bezier(0.2, 0, 0, 1)',
-      pressScale: '1',
-      pressOpacity: '1',
-      riseDistance: '4px',
-      stagger: '35ms',
-    },
-    icon: { entry: 20, search: 18, nav: 20, check: 13, stroke: 1.5 },
-  },
-
-  // ─────────────────────────────────────────────────────────────
-  // 素笺 Paper：无框、留白、宋体标题、松烟墨绿
-  // ─────────────────────────────────────────────────────────────
-  paper: {
-    id: 'paper',
-    label: '素笺',
-    enName: 'Paper',
-    principle: '不画框只排字 · 宋体做标题 · 大留白分层 · 纯文字导航',
-    layout: {
-      hero: 'editorial',
-      search: 'underline',
-      entries: 'index',
-      focus: 'airy',
-      inspiration: 'epigraph',
-      nav: 'text',
-      heading: 'serif',
-      order: { search: 1, entries: 3, focus: 2, inspiration: 4 },
-    },
-    tokens: {
-      bg: '#F5F2EA',
-      surface: 'transparent',
-      surface2: '#EDE8DD',
-      surface3: '#EDE8DD',
-      navBg: '#F5F2EA',
-      line: '#DED8CB',
-      lineStrong: '#B9B1A1',
-      text: '#25231F',
-      text2: '#58544C',
-      text3: '#6E695F',
-      accent: '#3E5C4B',
-      accentInk: '#F5F2EA',
-      accentSoft: 'rgba(62, 92, 75, 0.08)',
-      checkFill: '#3E5C4B',
-      checkInk: '#F5F2EA',
-      tone1: '#58544C',
-      tone1Soft: 'transparent',
-      tone2: '#58544C',
-      tone2Soft: 'transparent',
-      tone3: '#58544C',
-      tone3Soft: 'transparent',
-
-      fontSans: SANS,
-      fontDisplay: SERIF,
-      fontTitle: SERIF,
-      fontQuote: SERIF,
-      fontNum: '"Iowan Old Style", Georgia, ' + SERIF,
-
-      sizeDisplay: '30px',
-      weightDisplay: '400',
-      lhDisplay: '1.34',
-      trackDisplay: '0.02em',
-      sizeTitle: '17px',
-      weightTitle: '500',
-      trackTitle: '0.04em',
-      sizeLabel: '16px',
-      weightLabel: '400',
-      sizeBody: '16px',
-      weightBody: '400',
-      sizeMeta: '13px',
-      sizeCaption: '12px',
-      sizeQuote: '19px',
-      lhQuote: '1.82',
-      sizeStoryTitle: '17px',
-      weightStrong: '500',
-
-      pageX: '28px',
-      pageTop: '36px',
-      pageBottom: '40px',
-      sectionGap: '44px',
-      stackGap: '16px',
-      rowMin: '60px',
-      searchH: '52px',
-
-      rSurface: '0px',
-      rControl: '0px',
-      rChip: '0px',
-      rCheck: '9999px',
-
-      shadowSurface: 'none',
-      shadowDock: 'none',
-      surfaceSheen: 'none',
-      grain: grain([0.2, 0.17, 0.12], 0.13),
-
-      // 舒缓、像翻纸：较长时长，柔和减速，按下靠墨色变淡
-      durFast: '140ms',
-      durBase: '280ms',
-      durSlow: '520ms',
-      ease: 'cubic-bezier(0.25, 0.1, 0.25, 1)',
-      easeSpring: 'cubic-bezier(0.22, 1, 0.36, 1)',
-      pressScale: '1',
-      pressOpacity: '0.55',
-      riseDistance: '10px',
-      stagger: '60ms',
-    },
-    icon: { entry: 18, search: 18, nav: 18, check: 12, stroke: 1.3 },
-  },
-
-  // ─────────────────────────────────────────────────────────────
-  // 暮岩 Basalt：暖深色分层、黄铜点睛、拼贴入口、悬浮坞
-  // ─────────────────────────────────────────────────────────────
-  basalt: {
-    id: 'basalt',
-    label: '暮岩',
-    enName: 'Basalt',
-    principle: '暖深色四级表面 · 黄铜点睛 · 拼贴入口 · 悬浮坞导航',
-    layout: {
-      hero: 'compact',
-      search: 'capsule',
-      entries: 'bento',
-      focus: 'panel',
-      inspiration: 'tiles',
-      nav: 'dock',
-      heading: 'plain',
-      order: { search: 1, entries: 2, focus: 3, inspiration: 4 },
-    },
-    tokens: {
-      bg: '#161513',
-      surface: '#211F1C',
-      surface2: '#2A2723',
-      surface3: '#2E2B26',
-      navBg: 'transparent',
-      line: 'rgba(237, 225, 205, 0.08)',
-      lineStrong: 'rgba(237, 225, 205, 0.22)',
-      text: '#EEE8DD',
-      text2: '#B9B0A2',
-      text3: '#91897D',
-      accent: '#D4A866',
-      accentInk: '#1D1812',
-      accentSoft: 'rgba(212, 168, 102, 0.14)',
-      checkFill: '#D4A866',
-      checkInk: '#1D1812',
-      tone1: '#D4A866',
-      tone1Soft: 'rgba(212, 168, 102, 0.14)',
-      tone2: '#A3B89C',
-      tone2Soft: 'rgba(163, 184, 156, 0.14)',
-      tone3: '#D69377',
-      tone3Soft: 'rgba(214, 147, 119, 0.14)',
-
-      fontSans: SANS,
-      fontDisplay: SANS,
-      fontTitle: SANS,
-      fontQuote: SERIF,
       fontNum: SANS,
 
       sizeDisplay: '26px',
@@ -411,48 +314,239 @@ export const STYLE_LAB_THEMES: Record<StyleLabVariant, StyleLabTheme> = {
       trackDisplay: '-0.01em',
       sizeTitle: '15px',
       weightTitle: '500',
-      trackTitle: '0.02em',
-      sizeLabel: '16px',
+      trackTitle: '0.01em',
+      sizeLabel: '15px',
       weightLabel: '500',
       sizeBody: '15px',
       weightBody: '400',
-      sizeMeta: '13px',
-      sizeCaption: '12px',
-      sizeQuote: '17px',
-      lhQuote: '1.78',
-      sizeStoryTitle: '16px',
+      sizeMeta: '12.5px',
+      sizeCaption: '11.5px',
+      sizeQuote: '16.5px',
+      lhQuote: '1.76',
+      sizeStoryTitle: '15.5px',
       weightStrong: '600',
 
       pageX: '16px',
-      pageTop: '20px',
-      pageBottom: '24px',
+      pageTop: '16px',
+      pageBottom: '26px',
       sectionGap: '24px',
       stackGap: '12px',
-      rowMin: '56px',
+      rowMin: '58px',
       searchH: '56px',
 
-      rSurface: '20px',
-      rControl: '18px',
+      rSurface: '22px',
+      rControl: '9999px',
       rChip: '9999px',
-      rCheck: '7px',
+      rCheck: '6px',
 
-      shadowSurface: 'inset 0 1px 0 rgba(255, 244, 226, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35)',
-      shadowDock: 'inset 0 1px 0 rgba(255, 244, 226, 0.06), 0 12px 32px rgba(0, 0, 0, 0.5)',
-      surfaceSheen: 'linear-gradient(180deg, rgba(255, 244, 226, 0.035) 0%, rgba(255, 244, 226, 0) 55%)',
-      grain: grain([1, 0.96, 0.9], 0.05),
+      shadowSurface: 'none',
+      shadowDock: 'none',
+      surfaceSheen: 'none',
+      grain: 'none',
 
-      // 实体、有弹性：按下微缩，指示器带轻微回弹
+      durFast: '110ms',
+      durBase: '230ms',
+      durSlow: '400ms',
+      ease: 'cubic-bezier(0.2, 0, 0, 1)',
+      easeSpring: 'cubic-bezier(0.34, 1.28, 0.64, 1)',
+      pressScale: '0.98',
+      pressOpacity: '1',
+      riseDistance: '10px',
+      stagger: '36ms',
+    },
+    icon: { entry: 20, search: 18, nav: 21, check: 13, stroke: 1.75 },
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // Claude Anthropic：暖雪花石膏底 · 陶土红点睛 · 宋体标题 · 安静编辑卡片
+  // ─────────────────────────────────────────────────────────────
+  claude: {
+    id: 'claude',
+    label: 'Claude',
+    enName: 'Anthropic',
+    principle: '暖雪花石膏底 · 陶土红点睛 · 宋体标题 · 安静编辑卡片',
+    layout: {
+      hero: 'editorial',
+      search: 'composer',
+      entries: 'editorial-list',
+      focus: 'bordered-sheet',
+      inspiration: 'artifact-pair',
+      nav: 'topline-bar',
+      heading: 'serif-head',
+      order: { search: 1, entries: 2, focus: 3, inspiration: 4 },
+    },
+    tokens: {
+      bg: '#F5F4EF',
+      surface: '#FFFFFF',
+      surface2: '#EFECE3',
+      surface3: '#EAE7DD',
+      navBg: '#F5F4EF',
+      line: '#E5E2D9',
+      lineStrong: '#CBC7BA',
+      text: '#1F1E1C',
+      text2: '#4E4C46',
+      text3: '#6B6860',
+      accent: '#C96442',
+      accentInk: '#FFFFFF',
+      accentSoft: 'rgba(201, 100, 66, 0.11)',
+      checkFill: '#C96442',
+      checkInk: '#FFFFFF',
+      tone1: '#C96442',
+      tone1Soft: 'rgba(201, 100, 66, 0.11)',
+      tone2: '#486856',
+      tone2Soft: 'rgba(72, 104, 86, 0.11)',
+      tone3: '#A46A28',
+      tone3Soft: 'rgba(164, 106, 40, 0.11)',
+
+      fontSans: SANS,
+      fontDisplay: SERIF,
+      fontTitle: SERIF,
+      fontQuote: SERIF,
+      fontNum: SANS,
+
+      sizeDisplay: '28px',
+      weightDisplay: '400',
+      lhDisplay: '1.34',
+      trackDisplay: '0.01em',
+      sizeTitle: '16.5px',
+      weightTitle: '500',
+      trackTitle: '0.02em',
+      sizeLabel: '15px',
+      weightLabel: '500',
+      sizeBody: '15px',
+      weightBody: '400',
+      sizeMeta: '12.5px',
+      sizeCaption: '11.5px',
+      sizeQuote: '17px',
+      lhQuote: '1.82',
+      sizeStoryTitle: '16px',
+      weightStrong: '500',
+
+      pageX: '20px',
+      pageTop: '22px',
+      pageBottom: '30px',
+      sectionGap: '28px',
+      stackGap: '12px',
+      rowMin: '56px',
+      searchH: '58px',
+
+      rSurface: '16px',
+      rControl: '18px',
+      rChip: '8px',
+      rCheck: '6px',
+
+      shadowSurface: '0 1px 3px rgba(31, 30, 28, 0.04)',
+      shadowDock: '0 2px 12px rgba(31, 30, 28, 0.06)',
+      surfaceSheen: 'none',
+      grain: grain([0.25, 0.22, 0.18], 0.035),
+
+      durFast: '120ms',
+      durBase: '240ms',
+      durSlow: '420ms',
+      ease: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      easeSpring: 'cubic-bezier(0.22, 1, 0.36, 1)',
+      pressScale: '0.985',
+      pressOpacity: '0.88',
+      riseDistance: '8px',
+      stagger: '38ms',
+    },
+    icon: { entry: 18, search: 18, nav: 20, check: 13, stroke: 1.55 },
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // 三星 One UI：视觉区大留白 · 26px 大圆角整块 · 单手拇指区 · 悬浮胶囊坞
+  // ─────────────────────────────────────────────────────────────
+  samsung: {
+    id: 'samsung',
+    label: '三星',
+    enName: 'One UI',
+    principle: '视觉区大留白 · 26px 大圆角整块 · 单手拇指区 · 悬浮胶囊坞',
+    layout: {
+      hero: 'viewing-area',
+      search: 'elevated-pill',
+      entries: 'unified-dock',
+      focus: 'squircle-card',
+      inspiration: 'unified-card',
+      nav: 'floating-capsule',
+      heading: 'inset-label',
+      order: { search: 1, entries: 2, focus: 3, inspiration: 4 },
+    },
+    tokens: {
+      bg: '#F0F1F5',
+      surface: '#FFFFFF',
+      surface2: '#E7EAF2',
+      surface3: '#FFFFFF',
+      navBg: 'transparent',
+      line: '#E6E8EF',
+      lineStrong: '#C5C9D6',
+      text: '#141518',
+      text2: '#4A4D56',
+      text3: '#60646E',
+      accent: '#2F6BFF',
+      accentInk: '#FFFFFF',
+      accentSoft: '#EBF1FF',
+      checkFill: '#2F6BFF',
+      checkInk: '#FFFFFF',
+      tone1: '#2F6BFF',
+      tone1Soft: '#EBF1FF',
+      tone2: '#139366',
+      tone2Soft: '#E4F5EE',
+      tone3: '#E0681E',
+      tone3Soft: '#FCEEE4',
+
+      fontSans: SANS,
+      fontDisplay: SANS,
+      fontTitle: SANS,
+      fontQuote: SANS,
+      fontNum: SANS,
+
+      sizeDisplay: '30px',
+      weightDisplay: '500',
+      lhDisplay: '1.26',
+      trackDisplay: '-0.02em',
+      sizeTitle: '13.5px',
+      weightTitle: '600',
+      trackTitle: '0.02em',
+      sizeLabel: '14px',
+      weightLabel: '500',
+      sizeBody: '15.5px',
+      weightBody: '400',
+      sizeMeta: '12px',
+      sizeCaption: '11px',
+      sizeQuote: '16px',
+      lhQuote: '1.74',
+      sizeStoryTitle: '15.5px',
+      weightStrong: '600',
+
+      pageX: '14px',
+      pageTop: '24px',
+      pageBottom: '20px',
+      sectionGap: '20px',
+      stackGap: '10px',
+      rowMin: '60px',
+      searchH: '52px',
+
+      rSurface: '26px',
+      rControl: '26px',
+      rChip: '9999px',
+      rCheck: '9999px',
+
+      shadowSurface: '0 2px 10px rgba(20, 21, 24, 0.04)',
+      shadowDock: '0 8px 28px rgba(20, 21, 24, 0.10), 0 0 0 1px rgba(20, 21, 24, 0.04)',
+      surfaceSheen: 'none',
+      grain: 'none',
+
       durFast: '110ms',
       durBase: '220ms',
-      durSlow: '420ms',
-      ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
-      easeSpring: 'cubic-bezier(0.34, 1.32, 0.64, 1)',
-      pressScale: '0.97',
+      durSlow: '380ms',
+      ease: 'cubic-bezier(0.25, 1, 0.5, 1)',
+      easeSpring: 'cubic-bezier(0.28, 1.24, 0.54, 1)',
+      pressScale: '0.965',
       pressOpacity: '1',
-      riseDistance: '12px',
-      stagger: '45ms',
+      riseDistance: '10px',
+      stagger: '32ms',
     },
-    icon: { entry: 20, search: 18, nav: 20, check: 13, stroke: 1.6 },
+    icon: { entry: 20, search: 18, nav: 21, check: 13, stroke: 1.8 },
   },
 }
 
